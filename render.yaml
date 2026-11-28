@@ -13,6 +13,6 @@ services:
       - key: MYSMS_API_KEY
         sync: false
       - key: MYSMS_API_URL
-        value: https://api.mysms.uz/v1/sms/send
+        value: https://mysms.uz/ru/app/api-keys
       - key: MYSMS_SENDER
         sync: false
