@@ -4,13 +4,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.js';
+import { sendSmsOtp, SmsConfigError } from '../server/sms.js';
 
-function createTestEnv() {
+function createTestEnv({ smsSender } = {}) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shahar-nazorati-test-'));
   const dbPath = path.join(tmpDir, 'test.db');
   const uploadsDir = path.join(tmpDir, 'uploads');
-  const { app, db } = createApp({ dbPath, uploadsDir });
-  return { app, db, tmpDir };
+  const sentSms = [];
+  const defaultMockSender = async (phone, code) => {
+    sentSms.push({ phone, code });
+    return { provider: 'mysms.uz', messageId: `mock-${sentSms.length}` };
+  };
+  const { app, db } = createApp({
+    dbPath,
+    uploadsDir,
+    smsSender: smsSender || defaultMockSender,
+  });
+  return { app, db, tmpDir, sentSms };
 }
 
 async function startServer(app) {
@@ -23,7 +33,7 @@ async function startServer(app) {
 }
 
 test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and monitoring', async () => {
-  const { app, db, tmpDir } = createTestEnv();
+  const { app, db, tmpDir, sentSms } = createTestEnv();
   const { server, baseUrl } = await startServer(app);
 
   try {
@@ -99,7 +109,10 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     });
     assert.equal(hokimOtpRes.status, 200);
     const hokimOtp = await hokimOtpRes.json();
-    assert.ok(hokimOtp.demoCode);
+    assert.equal(hokimOtp.ok, true);
+    assert.equal(hokimOtp.demoCode, undefined); // Never leak/simulate demoCode
+    const hokimSms = sentSms.find((s) => s.phone === '+998909998877');
+    assert.ok(hokimSms && /^\d{6}$/.test(hokimSms.code));
 
     const hokimLoginRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
       method: 'POST',
@@ -108,7 +121,7 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
         email: 'novza.hokim@shaharnazorati.uz',
         password: 'SecretPassword1',
         phone: '+998909998877',
-        code: db.prepare(`SELECT code FROM otp_codes WHERE phone = '+998909998877' AND used = 0 ORDER BY id DESC LIMIT 1`).get()?.code,
+        code: hokimSms.code,
       }),
     });
     assert.equal(hokimLoginRes.status, 200);
@@ -142,6 +155,17 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     });
     assert.equal(aholiOtpRes.status, 200);
     const aholiOtp = await aholiOtpRes.json();
+    assert.equal(aholiOtp.demoCode, undefined);
+    const aholiSms = sentSms.filter((s) => s.phone === '+998911234567').at(-1);
+    assert.ok(aholiSms && /^\d{6}$/.test(aholiSms.code));
+
+    // Resend cooldown (60s) must block immediate second request
+    const cooldownRes = await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'aholi', phone: '+998911234567' }),
+    });
+    assert.equal(cooldownRes.status, 429);
 
     const aholiNoTerms = await fetch(`${baseUrl}/api/auth/aholi/login`, {
       method: 'POST',
@@ -150,7 +174,7 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
         fullName: 'Dilmurod Rustamov',
         email: 'dilmurod@mail.uz',
         phone: '+998911234567',
-        code: db.prepare(`SELECT code FROM otp_codes WHERE phone = '+998911234567' AND used = 0 ORDER BY id DESC LIMIT 1`).get()?.code,
+        code: aholiSms.code,
         tuman: 'Chilonzor tumani',
         mahalla: 'Novza MFY',
         termsAccepted: false,
@@ -158,13 +182,21 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     });
     assert.equal(aholiNoTerms.status, 400);
 
-    // Need a fresh OTP since the previous one was consumed
-    const aholiOtp2Res = await fetch(`${baseUrl}/api/auth/request-otp`, {
+    // Wrong OTP must be rejected
+    const wrongOtpRes = await fetch(`${baseUrl}/api/auth/aholi/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: 'aholi', phone: '+998911234567' }),
+      body: JSON.stringify({
+        fullName: 'Dilmurod Rustamov',
+        email: 'dilmurod@mail.uz',
+        phone: '+998911234567',
+        code: '000000',
+        tuman: 'Chilonzor tumani',
+        mahalla: 'Novza MFY',
+        termsAccepted: true,
+      }),
     });
-    assert.equal(aholiOtp2Res.status, 200);
+    assert.equal(wrongOtpRes.status, 401);
 
     const aholiLoginRes = await fetch(`${baseUrl}/api/auth/aholi/login`, {
       method: 'POST',
@@ -173,7 +205,7 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
         fullName: 'Dilmurod Rustamov',
         email: 'dilmurod@mail.uz',
         phone: '+998911234567',
-        code: db.prepare(`SELECT code FROM otp_codes WHERE phone = '+998911234567' AND used = 0 ORDER BY id DESC LIMIT 1`).get()?.code,
+        code: aholiSms.code,
         tuman: 'Chilonzor tumani',
         mahalla: 'Novza MFY',
         termsAccepted: true,
@@ -181,6 +213,8 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     });
     assert.equal(aholiLoginRes.status, 200);
     const aholiData = await aholiLoginRes.json();
+    assert.equal(aholiData.user.phoneVerified, true);
+    assert.ok(aholiData.user.phoneVerifiedAt);
     const aholiToken = aholiData.token;
 
     // 8. Report submission WITHOUT T&C checkbox must be rejected
@@ -322,5 +356,18 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     server.close();
     db.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('MySMS.uz fails explicitly without MYSMS_API_KEY and never simulates delivery', async () => {
+  const prevKey = process.env.MYSMS_API_KEY;
+  delete process.env.MYSMS_API_KEY;
+  try {
+    await assert.rejects(
+      () => sendSmsOtp('+998901234567', '123456'),
+      (err) => err instanceof SmsConfigError
+    );
+  } finally {
+    if (prevKey !== undefined) process.env.MYSMS_API_KEY = prevKey;
   }
 });

@@ -399,3 +399,12 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Node / environment
+.env
+*.env
+node_modules/
+data/
+uploads/
+Toshkent360.zip
+

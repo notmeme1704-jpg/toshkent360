@@ -78,6 +78,8 @@ export function createDatabase(dbPath) {
       tuman TEXT,
       mahalla TEXT,
       is_super_admin INTEGER NOT NULL DEFAULT 0,
+      phone_verified INTEGER NOT NULL DEFAULT 0,
+      phone_verified_at TEXT,
       terms_accepted INTEGER NOT NULL DEFAULT 0,
       terms_accepted_at TEXT,
       fines_count INTEGER NOT NULL DEFAULT 0,
@@ -91,6 +93,8 @@ export function createDatabase(dbPath) {
       phone TEXT NOT NULL,
       purpose TEXT NOT NULL CHECK(purpose IN ('aholi_login', 'hokim_login')),
       code TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      ip_address TEXT,
       expires_at TEXT NOT NULL,
       used INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
@@ -157,6 +161,21 @@ export function createDatabase(dbPath) {
       ip_address TEXT
     );
   `);
+
+  // Safe schema migrations for existing SQLite databases
+  const safeAlters = [
+    'ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE users ADD COLUMN phone_verified_at TEXT',
+    'ALTER TABLE otp_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE otp_codes ADD COLUMN ip_address TEXT',
+  ];
+  for (const sql of safeAlters) {
+    try {
+      db.exec(sql);
+    } catch {
+      // Column already exists
+    }
+  }
 
   seedInitialData(db);
   return db;

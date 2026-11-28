@@ -34,6 +34,7 @@ export async function apiFetch(url, options = {}) {
   if (!res.ok) {
     const err = new Error(data.error || "So'rovni bajarishda xatolik yuz berdi.");
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;

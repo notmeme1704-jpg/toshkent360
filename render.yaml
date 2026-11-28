@@ -10,3 +10,9 @@ services:
         value: 22
       - key: SHAHAR_SECRET
         generateValue: true
+      - key: MYSMS_API_KEY
+        sync: false
+      - key: MYSMS_API_URL
+        value: https://api.mysms.uz/v1/sms/send
+      - key: MYSMS_SENDER
+        sync: false

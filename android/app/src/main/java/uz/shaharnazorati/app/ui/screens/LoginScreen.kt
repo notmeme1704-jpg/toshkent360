@@ -111,7 +111,7 @@ fun LoginScreen(
                         errorMessage = ""
                         try {
                             val code = api.requestOtp("aholi", phone)
-                            demoOtpHint = "Demo SMS kod: $code"
+                            demoOtpHint = if (code.isNotBlank()) "Demo SMS kod: $code" else "SMS tasdiqlash kodi telefoningizga yuborildi."
                         } catch (e: Exception) {
                             errorMessage = e.message ?: "Xatolik"
                         }
@@ -201,7 +201,7 @@ fun LoginScreen(
                             errorMessage = ""
                             try {
                                 val code = api.requestOtp("hokim", hokimPhone, hokimEmail, hokimPassword)
-                                hokimDemoOtp = "Hokim SMS kod: $code"
+                                hokimDemoOtp = if (code.isNotBlank()) "Hokim SMS kod: $code" else "SMS tasdiqlash kodi telefoningizga yuborildi."
                             } catch (e: Exception) {
                                 errorMessage = e.message ?: "Xatolik"
                             }

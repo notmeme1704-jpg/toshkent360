@@ -17,10 +17,17 @@ import {
   verifyPassword,
   verifyToken,
 } from './auth.js';
+import { sendSmsOtp } from './sms.js';
 
 const ROOT_ADMIN_EMAIL = 'notmeme1704@gmail.com';
 const MAHALLA_HOKIM_EMAIL = 'abcdef123@gmail.com';
 const FINE_AMOUNT_UZS = 500000;
+const OTP_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+const OTP_COOLDOWN_MS = 60 * 1000; // 60 seconds resend cooldown
+const OTP_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const OTP_RATE_MAX_PER_PHONE = 5;
+const OTP_RATE_MAX_PER_IP = 10;
+const OTP_MAX_VERIFY_ATTEMPTS = 5;
 
 const ALLOWED_CATEGORIES = [
   "Yo'l va trotuarlar",
@@ -37,6 +44,7 @@ export function createApp({
   dbPath = path.resolve(process.cwd(), 'data', 'shahar_nazorati.db'),
   uploadsDir = path.resolve(process.cwd(), 'uploads'),
   publicDir = path.resolve(process.cwd(), 'public'),
+  smsSender = sendSmsOtp,
 } = {}) {
   if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
@@ -84,6 +92,7 @@ export function createApp({
         const user = db
           .prepare(
             `SELECT id, role, full_name, phone, email, tuman, mahalla, is_super_admin,
+                    phone_verified, phone_verified_at,
                     terms_accepted, terms_accepted_at, fines_count, fines_total_uzs
              FROM users WHERE id = ?`
           )
@@ -141,6 +150,8 @@ export function createApp({
       tuman: u.tuman,
       mahalla: u.mahalla,
       isSuperAdmin: u.is_super_admin === 1,
+      phoneVerified: u.phone_verified === 1,
+      phoneVerifiedAt: u.phone_verified_at || null,
       termsAccepted: u.terms_accepted === 1,
       termsAcceptedAt: u.terms_accepted_at,
       finesCount: u.fines_count || 0,
@@ -250,11 +261,124 @@ export function createApp({
     });
   });
 
+  function checkOtpRateLimitAndCooldown(phone, ip) {
+    const nowMs = Date.now();
+    const lastOtp = db
+      .prepare('SELECT created_at FROM otp_codes WHERE phone = ? ORDER BY id DESC LIMIT 1')
+      .get(phone);
+    if (lastOtp) {
+      const elapsedMs = nowMs - new Date(lastOtp.created_at).getTime();
+      if (elapsedMs < OTP_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.ceil((OTP_COOLDOWN_MS - elapsedMs) / 1000);
+        return {
+          ok: false,
+          status: 429,
+          retryAfterSeconds,
+          error: `Qayta SMS yuborish uchun ${retryAfterSeconds} soniya kuting.`,
+        };
+      }
+    }
+
+    const windowStartIso = new Date(nowMs - OTP_RATE_WINDOW_MS).toISOString();
+    const phoneCountRow = db
+      .prepare('SELECT COUNT(*) AS c FROM otp_codes WHERE phone = ? AND created_at >= ?')
+      .get(phone, windowStartIso);
+    if ((phoneCountRow?.c || 0) >= OTP_RATE_MAX_PER_PHONE) {
+      return {
+        ok: false,
+        status: 429,
+        error: "Ushbu raqamga juda ko'p SMS so'rovi yuborildi. 15 daqiqadan so'ng qayta urinib ko'ring.",
+      };
+    }
+
+    if (ip && ip !== 'unknown') {
+      const ipCountRow = db
+        .prepare('SELECT COUNT(*) AS c FROM otp_codes WHERE ip_address = ? AND created_at >= ?')
+        .get(ip, windowStartIso);
+      if ((ipCountRow?.c || 0) >= OTP_RATE_MAX_PER_IP) {
+        return {
+          ok: false,
+          status: 429,
+          error: "Juda ko'p urinish. 15 daqiqadan so'ng qayta urinib ko'ring.",
+        };
+      }
+    }
+
+    return { ok: true };
+  }
+
+  function verifyOtpCode(phone, purpose, rawCode) {
+    const code = String(rawCode || '').trim();
+    if (!/^\d{6}$/.test(code)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "6 xonali SMS tasdiqlash kodini kiriting.",
+      };
+    }
+
+    const otp = db
+      .prepare(
+        `SELECT * FROM otp_codes
+         WHERE phone = ? AND purpose = ? AND used = 0
+         ORDER BY id DESC LIMIT 1`
+      )
+      .get(phone, purpose);
+
+    if (!otp) {
+      return {
+        ok: false,
+        status: 401,
+        error: "Tasdiqlash kodi topilmadi yoki allaqachon ishlatilgan. Yangi SMS kod so'rang.",
+      };
+    }
+
+    if (new Date(otp.expires_at).getTime() < Date.now()) {
+      db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otp.id);
+      return {
+        ok: false,
+        status: 401,
+        error: "SMS tasdiqlash kodining muddati tugagan (5 daqiqa). Yangi kod so'rang.",
+      };
+    }
+
+    if ((otp.attempts || 0) >= OTP_MAX_VERIFY_ATTEMPTS) {
+      db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otp.id);
+      return {
+        ok: false,
+        status: 429,
+        error: "Noto'g'ri kod juda ko'p marta kiritildi. Yangi SMS kod so'rang.",
+      };
+    }
+
+    if (otp.code !== code) {
+      const nextAttempts = (otp.attempts || 0) + 1;
+      if (nextAttempts >= OTP_MAX_VERIFY_ATTEMPTS) {
+        db.prepare('UPDATE otp_codes SET attempts = ?, used = 1 WHERE id = ?').run(nextAttempts, otp.id);
+        return {
+          ok: false,
+          status: 429,
+          error: "Noto'g'ri kod juda ko'p marta kiritildi. Yangi SMS kod so'rang.",
+        };
+      }
+      db.prepare('UPDATE otp_codes SET attempts = ? WHERE id = ?').run(nextAttempts, otp.id);
+      return {
+        ok: false,
+        status: 401,
+        error: "SMS tasdiqlash kodi noto'g'ri.",
+      };
+    }
+
+    db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otp.id);
+    return { ok: true, otp };
+  }
+
   // ---------- AUTH: OTP REQUEST ----------
-  app.post('/api/auth/request-otp', (req, res) => {
+  app.post('/api/auth/request-otp', async (req, res) => {
     const { role, phone: rawPhone, email: rawEmail, password } = req.body || {};
     const purpose = role === 'hokim' ? 'hokim_login' : 'aholi_login';
     const email = (rawEmail || '').trim().toLowerCase();
+    const clientIp = req.ip || 'unknown';
 
     if (purpose === 'hokim_login') {
       if (email === ROOT_ADMIN_EMAIL || email === MAHALLA_HOKIM_EMAIL) {
@@ -288,25 +412,39 @@ export function createApp({
         });
       }
 
-      const code = generateOtpCode();
-      const now = new Date();
-      const expires = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+      const guard = checkOtpRateLimitAndCooldown(phone, clientIp);
+      if (!guard.ok) {
+        return res.status(guard.status).json({
+          error: guard.error,
+          retryAfterSeconds: guard.retryAfterSeconds,
+        });
+      }
 
+      const code = generateOtpCode();
+      try {
+        await smsSender(phone, code);
+      } catch (err) {
+        return res.status(err.status || 502).json({
+          error: err.message || "SMS yuborishda xatolik yuz berdi.",
+        });
+      }
+
+      const now = new Date();
+      const expires = new Date(now.getTime() + OTP_EXPIRY_MS).toISOString();
       db.prepare('UPDATE otp_codes SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0').run(
         phone,
         purpose
       );
       db.prepare(
-        'INSERT INTO otp_codes (phone, purpose, code, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)'
-      ).run(phone, purpose, code, expires, now.toISOString());
+        'INSERT INTO otp_codes (phone, purpose, code, attempts, ip_address, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?, ?, 0, ?)'
+      ).run(phone, purpose, code, clientIp, expires, now.toISOString());
 
-      console.log(`[OTP] Hokim ${phone}: ${code}`);
       return res.json({
         ok: true,
         phone,
-        expiresInSeconds: 600,
-        demoCode: code,
-        message: "Tasdiqlash kodi telefon raqamingizga yuborildi.",
+        expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
+        cooldownSeconds: Math.floor(OTP_COOLDOWN_MS / 1000),
+        message: `Tasdiqlash kodi ${phone} raqamiga SMS orqali yuborildi. Kod 5 daqiqa amal qiladi.`,
       });
     }
 
@@ -318,25 +456,39 @@ export function createApp({
       });
     }
 
-    const code = generateOtpCode();
-    const now = new Date();
-    const expires = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+    const guard = checkOtpRateLimitAndCooldown(phone, clientIp);
+    if (!guard.ok) {
+      return res.status(guard.status).json({
+        error: guard.error,
+        retryAfterSeconds: guard.retryAfterSeconds,
+      });
+    }
 
+    const code = generateOtpCode();
+    try {
+      await smsSender(phone, code);
+    } catch (err) {
+      return res.status(err.status || 502).json({
+        error: err.message || "SMS yuborishda xatolik yuz berdi.",
+      });
+    }
+
+    const now = new Date();
+    const expires = new Date(now.getTime() + OTP_EXPIRY_MS).toISOString();
     db.prepare('UPDATE otp_codes SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0').run(
       phone,
       'aholi_login'
     );
     db.prepare(
-      'INSERT INTO otp_codes (phone, purpose, code, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)'
-    ).run(phone, 'aholi_login', code, expires, now.toISOString());
+      'INSERT INTO otp_codes (phone, purpose, code, attempts, ip_address, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?, ?, 0, ?)'
+    ).run(phone, 'aholi_login', code, clientIp, expires, now.toISOString());
 
-    console.log(`[OTP] Aholi ${phone}: ${code}`);
     return res.json({
       ok: true,
       phone,
-      expiresInSeconds: 600,
-      demoCode: code,
-      message: "SMS tasdiqlash kodi yuborildi.",
+      expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
+      cooldownSeconds: Math.floor(OTP_COOLDOWN_MS / 1000),
+      message: `Tasdiqlash kodi ${phone} raqamiga SMS orqali yuborildi. Kod 5 daqiqa amal qiladi.`,
     });
   });
 
@@ -381,22 +533,7 @@ export function createApp({
       });
     }
 
-    const code = String(rawCode || '').trim();
-    const otp = db
-      .prepare(
-        `SELECT * FROM otp_codes
-         WHERE phone = ? AND purpose = 'aholi_login' AND code = ? AND used = 0
-         ORDER BY id DESC LIMIT 1`
-      )
-      .get(phone, code);
-
-    if (!otp || new Date(otp.expires_at).getTime() < Date.now()) {
-      return res.status(401).json({
-        error: "SMS tasdiqlash kodi noto'g'ri yoki muddati tugagan.",
-      });
-    }
-
-    // Check if phone belongs to a hokim (prevent role confusion)
+    // Check if phone belongs to a hokim BEFORE consuming OTP
     const conflictHokim = db
       .prepare("SELECT id, role FROM users WHERE (phone = ? OR LOWER(email) = ?) AND role != 'aholi'")
       .get(phone, email);
@@ -406,7 +543,10 @@ export function createApp({
       });
     }
 
-    db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otp.id);
+    const otpCheck = verifyOtpCode(phone, 'aholi_login', rawCode);
+    if (!otpCheck.ok) {
+      return res.status(otpCheck.status).json({ error: otpCheck.error });
+    }
 
     const now = new Date().toISOString();
     let user = db.prepare("SELECT * FROM users WHERE phone = ? AND role = 'aholi'").get(phone);
@@ -414,9 +554,11 @@ export function createApp({
     if (user) {
       db.prepare(
         `UPDATE users
-         SET full_name = ?, email = ?, tuman = ?, mahalla = ?, terms_accepted = 1, terms_accepted_at = ?
+         SET full_name = ?, email = ?, tuman = ?, mahalla = ?,
+             phone_verified = 1, phone_verified_at = ?,
+             terms_accepted = 1, terms_accepted_at = ?
          WHERE id = ?`
-      ).run(fullName, email, tuman, mahalla, now, user.id);
+      ).run(fullName, email, tuman, mahalla, now, now, user.id);
     } else {
       const emailOwner = db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(email);
       if (emailOwner) {
@@ -426,10 +568,10 @@ export function createApp({
       }
       const ins = db
         .prepare(
-          `INSERT INTO users (role, full_name, phone, email, tuman, mahalla, terms_accepted, terms_accepted_at, created_at)
-           VALUES ('aholi', ?, ?, ?, ?, ?, 1, ?, ?)`
+          `INSERT INTO users (role, full_name, phone, email, tuman, mahalla, phone_verified, phone_verified_at, terms_accepted, terms_accepted_at, created_at)
+           VALUES ('aholi', ?, ?, ?, ?, ?, 1, ?, 1, ?, ?)`
         )
-        .run(fullName, phone, email, tuman, mahalla, now, now);
+        .run(fullName, phone, email, tuman, mahalla, now, now, now);
       user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(ins.lastInsertRowid));
     }
 
@@ -523,28 +665,20 @@ export function createApp({
       });
     }
 
-    const code = String(rawCode || '').trim();
-    const otp = db
-      .prepare(
-        `SELECT * FROM otp_codes
-         WHERE phone = ? AND purpose = 'hokim_login' AND code = ? AND used = 0
-         ORDER BY id DESC LIMIT 1`
-      )
-      .get(phone, code);
-
-    if (!otp || new Date(otp.expires_at).getTime() < Date.now()) {
-      return res.status(401).json({
-        error: "SMS tasdiqlash kodi noto'g'ri yoki muddati tugagan.",
-      });
+    const otpCheck = verifyOtpCode(phone, 'hokim_login', rawCode);
+    if (!otpCheck.ok) {
+      return res.status(otpCheck.status).json({ error: otpCheck.error });
     }
 
-    db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?').run(otp.id);
+    const now = new Date().toISOString();
+    db.prepare('UPDATE users SET phone_verified = 1, phone_verified_at = ? WHERE id = ?').run(now, hokim.id);
+    const updatedHokim = db.prepare('SELECT * FROM users WHERE id = ?').get(hokim.id);
 
-    const token = signToken({ userId: hokim.id, role: hokim.role });
+    const token = signToken({ userId: updatedHokim.id, role: updatedHokim.role });
     return res.json({
       ok: true,
       token,
-      user: serializeUser(hokim),
+      user: serializeUser(updatedHokim),
     });
   });
 

@@ -818,22 +818,60 @@ function setupEventListeners() {
   document.getElementById('aholi-terms-checkbox')?.addEventListener('change', syncAholiTermsState);
   syncAholiTermsState();
 
-  // Aholi Send OTP
-  document.getElementById('aholi-send-otp-btn')?.addEventListener('click', async () => {
+const otpCooldownTimers = new WeakMap();
+
+function startOtpCooldown(btn, seconds) {
+  if (!btn || !seconds || seconds <= 0) return;
+  const existing = otpCooldownTimers.get(btn);
+  if (existing) clearInterval(existing);
+
+  const originalText = btn.dataset.originalText || btn.textContent;
+  btn.dataset.originalText = originalText;
+
+  let remaining = Math.ceil(seconds);
+  btn.disabled = true;
+  btn.textContent = `Qayta yuborish (${remaining}s)`;
+
+  const timer = setInterval(() => {
+    remaining -= 1;
+    if (remaining <= 0) {
+      clearInterval(timer);
+      otpCooldownTimers.delete(btn);
+      btn.disabled = false;
+      btn.textContent = originalText;
+    } else {
+      btn.textContent = `Qayta yuborish (${remaining}s)`;
+    }
+  }, 1000);
+
+  otpCooldownTimers.set(btn, timer);
+}
+
+// Aholi Send OTP
+  document.getElementById('aholi-send-otp-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
     const errBox = document.getElementById('aholi-login-error');
-    const demoBox = document.getElementById('aholi-otp-demo-banner');
+    const statusBox = document.getElementById('aholi-otp-demo-banner');
     errBox.hidden = true;
+    statusBox.hidden = true;
+    btn.disabled = true;
     try {
       const phone = document.getElementById('aholi-phone').value;
       const res = await apiFetch('/api/auth/request-otp', {
         method: 'POST',
         body: JSON.stringify({ role: 'aholi', phone }),
       });
-      demoBox.textContent = `SMS tasdiqlash kodi yuborildi (Demo kod: ${res.demoCode})`;
-      demoBox.hidden = false;
+      statusBox.textContent = res.message || "SMS tasdiqlash kodi telefoningizga yuborildi.";
+      statusBox.hidden = false;
+      startOtpCooldown(btn, res.cooldownSeconds || 60);
     } catch (err) {
       errBox.textContent = err.message;
       errBox.hidden = false;
+      if (err.data?.retryAfterSeconds) {
+        startOtpCooldown(btn, err.data.retryAfterSeconds);
+      } else {
+        btn.disabled = false;
+      }
     }
   });
 
@@ -883,10 +921,13 @@ function setupEventListeners() {
   });
 
   // Hokim Send OTP
-  document.getElementById('hokim-send-otp-btn')?.addEventListener('click', async () => {
+  document.getElementById('hokim-send-otp-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
     const errBox = document.getElementById('hokim-login-error');
-    const demoBox = document.getElementById('hokim-otp-demo-banner');
+    const statusBox = document.getElementById('hokim-otp-demo-banner');
     errBox.hidden = true;
+    statusBox.hidden = true;
+    btn.disabled = true;
     try {
       const res = await apiFetch('/api/auth/request-otp', {
         method: 'POST',
@@ -898,14 +939,21 @@ function setupEventListeners() {
         }),
       });
       if (res.autoLoginAllowed) {
+        btn.disabled = false;
         syncHokimEmailAutoState();
         return;
       }
-      demoBox.textContent = `Hokim SMS tasdiqlash kodi (Demo kod: ${res.demoCode})`;
-      demoBox.hidden = false;
+      statusBox.textContent = res.message || "Hokim SMS tasdiqlash kodi telefoningizga yuborildi.";
+      statusBox.hidden = false;
+      startOtpCooldown(btn, res.cooldownSeconds || 60);
     } catch (err) {
       errBox.textContent = err.message;
       errBox.hidden = false;
+      if (err.data?.retryAfterSeconds) {
+        startOtpCooldown(btn, err.data.retryAfterSeconds);
+      } else {
+        btn.disabled = false;
+      }
     }
   });
 
