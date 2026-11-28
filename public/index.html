@@ -58,9 +58,9 @@
           <li><a href="#muammolar" data-nav="muammolar">Muammolar</a></li>
           <li><a href="#muammo-yuborish" data-nav="muammo-yuborish">Muammo yuborish</a></li>
           <li><a href="#biz-haqimizda" data-nav="biz-haqimizda">Biz haqimizda</a></li>
-          <li id="nav-hokim-item" hidden><a href="#hokim-kabineti" data-nav="hokim-kabineti">Hokim kabineti</a></li>
+          <li id="nav-hokim-item" hidden><a href="#hokim-kabineti" data-nav="hokim-kabineti">Mahalla boshqaruvi</a></li>
           <li id="nav-tuman-item" hidden><a href="#tuman-nazorati" data-nav="tuman-nazorati">Tuman nazorati</a></li>
-          <li id="nav-admin-item" hidden><a href="#admin-panel" data-nav="admin-panel">Hokim qo'shish</a></li>
+          <li id="nav-admin-item" hidden><a href="#admin-panel" data-nav="admin-panel">Mas'ul qo'shish</a></li>
         </ul>
       </nav>
 
@@ -407,8 +407,8 @@
             <span>Muammo yuborish va bajarilgan ishni tasdiqlash</span>
           </button>
           <button type="button" role="tab" id="tab-hokim" class="role-tab" aria-selected="false">
-            <strong>Hokim (Mahalla / Tuman)</strong>
-            <span>Faqat ro'yxatga kiritilgan hokimlar uchun</span>
+            <strong>Davlat va MFY mas'ullari</strong>
+            <span>MFY raisi, Tuman hokimligi va Shahar nazorati</span>
           </button>
         </div>
 
@@ -479,16 +479,16 @@
           </button>
         </form>
 
-        <!-- HOKIM LOGIN FORM (NO SIGNUP ALLOWED) -->
+        <!-- OFFICIAL STAFF LOGIN FORM (NO SIGNUP, NO SMS NEEDED) -->
         <form id="hokim-login-form" class="login-card" hidden novalidate>
-          <h2>Hokim sifatida kirish</h2>
+          <h2>Mas'ul xodim sifatida kirish</h2>
           <div class="notice-box notice-info">
-            Hokimlar mustaqil ro'yxatdan o'ta olmaydi. Faqat Bosh nazoratchi tomonidan tizimga kiritilgan hokimlar kirishi mumkin.
+            Mas'ul xodimlar mustaqil ro'yxatdan o'ta olmaydi. Faqat Bosh nazoratchi tomonidan tizimga kiritilgan elektron pochta va parol orqali (SMS kodsiz) kiriladi.
           </div>
 
           <div class="field">
-            <label for="hokim-email">Hokim elektron pochtasi <span class="req">*</span></label>
-            <input type="email" id="hokim-email" name="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required placeholder="hokim@shaharnazorati.uz">
+            <label for="hokim-email">Rasmiy elektron pochta <span class="req">*</span></label>
+            <input type="email" id="hokim-email" name="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required placeholder="masul@toshkent360.uz">
           </div>
 
           <div class="field">
@@ -499,53 +499,35 @@
             </div>
           </div>
 
-          <div id="hokim-phone-group">
-            <div class="phone-otp-row">
-              <div class="field">
-                <label for="hokim-phone">Biriktirilgan telefon raqami <span class="req">*</span></label>
-                <div class="input-with-btn">
-                  <input type="tel" id="hokim-phone" name="phone" autocomplete="tel" placeholder="+998 90 222 33 44">
-                  <button type="button" class="btn btn-secondary" id="hokim-send-otp-btn">SMS kod yuborish</button>
-                </div>
-              </div>
-              <div class="field">
-                <label for="hokim-otp">SMS tasdiqlash kodi <span class="req">*</span></label>
-                <input type="text" id="hokim-otp" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 xonali kod">
-              </div>
-            </div>
-            <div id="hokim-otp-demo-banner" class="demo-otp-box" hidden></div>
-          </div>
-
-          <div id="hokim-auto-banner" class="notice-box notice-success" hidden>
-            Pochta aniqlandi. Parol to'g'ri bo'lsa, telefon raqamisiz avtomatik kiriladi.
-          </div>
-
           <div id="hokim-login-error" class="form-error" role="alert" hidden></div>
 
           <button type="submit" id="hokim-login-submit" class="btn btn-primary btn-lg btn-block">
-            Hokim kabinetiga kirish
+            Boshqaruv kabinetiga kirish
           </button>
         </form>
       </div>
     </section>
 
-    <!-- ==================== 6. HOKIM KABINETI ==================== -->
+    <!-- ==================== 6. MAHALLA BOSHQARUV KABINETI ==================== -->
     <section id="view-hokim-kabineti" class="page-view section container" hidden aria-labelledby="hokim-dash-heading">
       <div class="section-header-row">
         <div>
-          <h1 id="hokim-dash-heading">Hokim boshqaruv kabineti</h1>
-          <p id="hokim-dash-subtitle">Mahallangizdagi murojaatlar, aholi telefon raqamlari va ijro holati</p>
+          <h1 id="hokim-dash-heading">Mahalla boshqaruv kabineti</h1>
+          <p id="hokim-dash-subtitle">Mahallangizdagi murojaatlar, samaradorlik grafigi va ijro holati</p>
         </div>
       </div>
+      <div id="mahalla-effectiveness-chart" class="chart-card"></div>
       <div id="hokim-reports-list" class="reports-grid"></div>
     </section>
 
-    <!-- ==================== 7. TUMAN HOKIMI NAZORATI ==================== -->
+    <!-- ==================== 7. TUMAN HOKIMLIGI NAZORATI ==================== -->
     <section id="view-tuman-nazorati" class="page-view section container" hidden aria-labelledby="tuman-dash-heading">
       <div class="section-header">
-        <h1 id="tuman-dash-heading">Tuman hokimi nazorat paneli</h1>
-        <p>Mahalla hokimlarining ish faoliyati, aholi tomonidan tasdiqlangan natijalar va qayta yuborilgan murojaatlar tahlili</p>
+        <h1 id="tuman-dash-heading">Tuman hokimligi nazorat paneli</h1>
+        <p>Barcha mahallalarning ish samaradorligi grafigi, aholi tomonidan tasdiqlangan natijalar va nazorat tahlili</p>
       </div>
+
+      <div id="tuman-effectiveness-chart" class="chart-card"></div>
 
       <div class="table-wrap">
         <table class="gov-table">
@@ -582,8 +564,8 @@
             <div class="field">
               <label for="new-hokim-role">Lavozimi <span class="req">*</span></label>
               <select id="new-hokim-role" name="role" required>
-                <option value="mahalla_hokimi">Mahalla hokimi</option>
-                <option value="tuman_hokimi">Tuman hokimi</option>
+                <option value="mahalla_hokimi">MFY Fuqarolar Yig'ini Raisi</option>
+                <option value="tuman_hokimi">Tuman Hokimligi Mas'ul Vakili</option>
               </select>
             </div>
             <div class="field">

@@ -2,7 +2,6 @@ import { apiFetch, getToken, setToken } from './api.js';
 import { initPickerMap, initPublicMap, movePickerMap } from './map.js';
 
 const ROOT_ADMIN_EMAIL = 'notmeme1704@gmail.com';
-const MAHALLA_HOKIM_EMAIL = 'abcdef123@gmail.com';
 
 const STATUS_LABELS = {
   kutilmoqda: "Ko'rib chiqilmoqda",
@@ -16,9 +15,9 @@ const STATUS_LABELS = {
 
 const ROLE_LABELS = {
   aholi: 'Aholi (Fuqaro)',
-  mahalla_hokimi: 'Mahalla hokimi',
-  tuman_hokimi: 'Tuman hokimi',
-  super_admin: 'Bosh nazoratchi',
+  mahalla_hokimi: "MFY Fuqarolar Yig'ini Raisi",
+  tuman_hokimi: "Tuman Hokimligi Mas'ul Vakili",
+  super_admin: 'Shahar Hokimligi Bosh Nazoratchisi',
 };
 
 const state = {
@@ -739,10 +738,7 @@ function syncAholiTermsState() {
 }
 
 function syncHokimEmailAutoState() {
-  const email = (document.getElementById('hokim-email')?.value || '').trim().toLowerCase();
-  const isAutoLogin = email === ROOT_ADMIN_EMAIL || email === MAHALLA_HOKIM_EMAIL;
-  document.getElementById('hokim-phone-group').hidden = isAutoLogin;
-  document.getElementById('hokim-auto-banner').hidden = !isAutoLogin;
+  // No SMS OTP required for official staff accounts
 }
 
 function setupEventListeners() {
@@ -910,8 +906,7 @@ function startOtpCooldown(btn, seconds) {
     }
   });
 
-  // Hokim email detection + password toggle
-  document.getElementById('hokim-email')?.addEventListener('input', syncHokimEmailAutoState);
+  // Official staff password toggle
   document.getElementById('toggle-hokim-pw')?.addEventListener('click', (e) => {
     const pw = document.getElementById('hokim-password');
     const isPw = pw.type === 'password';
@@ -920,44 +915,7 @@ function startOtpCooldown(btn, seconds) {
     e.currentTarget.textContent = isPw ? 'Yashirish' : "Ko'rsatish";
   });
 
-  // Hokim Send OTP
-  document.getElementById('hokim-send-otp-btn')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    const errBox = document.getElementById('hokim-login-error');
-    const statusBox = document.getElementById('hokim-otp-demo-banner');
-    errBox.hidden = true;
-    statusBox.hidden = true;
-    btn.disabled = true;
-    try {
-      const res = await apiFetch('/api/auth/request-otp', {
-        method: 'POST',
-        body: JSON.stringify({
-          role: 'hokim',
-          email: document.getElementById('hokim-email').value,
-          password: document.getElementById('hokim-password').value,
-          phone: document.getElementById('hokim-phone').value,
-        }),
-      });
-      if (res.autoLoginAllowed) {
-        btn.disabled = false;
-        syncHokimEmailAutoState();
-        return;
-      }
-      statusBox.textContent = res.message || "Hokim SMS tasdiqlash kodi telefoningizga yuborildi.";
-      statusBox.hidden = false;
-      startOtpCooldown(btn, res.cooldownSeconds || 60);
-    } catch (err) {
-      errBox.textContent = err.message;
-      errBox.hidden = false;
-      if (err.data?.retryAfterSeconds) {
-        startOtpCooldown(btn, err.data.retryAfterSeconds);
-      } else {
-        btn.disabled = false;
-      }
-    }
-  });
-
-  // Hokim Login Submit
+  // Official Staff Login Submit (Email + Password only, no SMS)
   formHokim?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const errBox = document.getElementById('hokim-login-error');
@@ -966,8 +924,6 @@ function startOtpCooldown(btn, seconds) {
       const payload = {
         email: document.getElementById('hokim-email').value,
         password: document.getElementById('hokim-password').value,
-        phone: document.getElementById('hokim-phone').value,
-        code: document.getElementById('hokim-otp').value,
       };
       const res = await apiFetch('/api/auth/hokim/login', {
         method: 'POST',
@@ -976,7 +932,7 @@ function startOtpCooldown(btn, seconds) {
       setToken(res.token);
       state.user = res.user;
       updateAuthUI();
-      showGlobalAlert(`Hokim kabinetiga xush kelibsiz, ${res.user.fullName}!`, 'success');
+      showGlobalAlert(`Boshqaruv kabinetiga xush kelibsiz, ${res.user.fullName}!`, 'success');
       if (res.user.isSuperAdmin) {
         navigateTo('admin-panel');
       } else if (res.user.role === 'tuman_hokimi') {
@@ -1096,6 +1052,106 @@ function startOtpCooldown(btn, seconds) {
   });
 }
 
+function effectivenessColor(pct) {
+  if (pct >= 75) return '#16a34a';
+  if (pct >= 40) return '#d97706';
+  return '#dc2626';
+}
+
+function renderMahallaEffectivenessChart(effData) {
+  const el = document.getElementById('mahalla-effectiveness-chart');
+  if (!el) return;
+  const item = (effData?.items || [])[0];
+  if (!item) {
+    el.innerHTML = '<p class="hint">Samaradorlik ma\'lumotlari mavjud emas.</p>';
+    return;
+  }
+
+  const bars = [
+    { label: 'Hal qilingan', val: item.resolved, color: '#16a34a' },
+    { label: "Aholi tasdig'ida", val: item.awaiting, color: '#0284c7' },
+    { label: 'Jarayonda', val: item.inProgress, color: '#d97706' },
+    { label: 'Kutilmoqda', val: item.pending, color: '#64748b' },
+    { label: 'Rad etilgan', val: item.rejected, color: '#dc2626' },
+  ];
+  const maxVal = Math.max(1, ...bars.map((b) => b.val));
+
+  el.innerHTML = `
+    <div class="chart-card-head">
+      <div>
+        <h2>${escapeHtml(item.mahalla)} — Samaradorlik grafigi</h2>
+        <p class="hint">Faqat o'z mahallangiz (${escapeHtml(item.tuman)}, ${escapeHtml(item.mahalla)}) bo'yicha rasmiy ko'rsatkichlar</p>
+      </div>
+      <div class="eff-score-badge" style="border-color:${effectivenessColor(item.effectiveness)};color:${effectivenessColor(item.effectiveness)}">
+        <span>${item.effectiveness}%</span>
+        <small>Samaradorlik</small>
+      </div>
+    </div>
+    <div class="eff-kpi-row">
+      <div class="eff-kpi"><strong>${item.total}</strong><span>Jami murojaat</span></div>
+      <div class="eff-kpi"><strong>${item.resolved}</strong><span>Tasdiqlangan</span></div>
+      <div class="eff-kpi"><strong>${item.inProgress + item.pending + item.awaiting}</strong><span>Faol jarayonda</span></div>
+      <div class="eff-kpi"><strong>${item.rejected}</strong><span>Qayta ko'rishda</span></div>
+    </div>
+    <div class="eff-bar-list">
+      ${bars
+        .map(
+          (b) => `
+        <div class="eff-bar-row">
+          <div class="eff-bar-label">${escapeHtml(b.label)}</div>
+          <div class="eff-bar-track">
+            <div class="eff-bar-fill" style="width:${Math.round((b.val / maxVal) * 100)}%;background:${b.color}"></div>
+          </div>
+          <div class="eff-bar-value">${b.val}</div>
+        </div>`
+        )
+        .join('')}
+    </div>
+  `;
+}
+
+function renderTumanEffectivenessChart(effData) {
+  const el = document.getElementById('tuman-effectiveness-chart');
+  if (!el) return;
+  const items = effData?.items || [];
+  if (!items.length) {
+    el.innerHTML = '<p class="hint">Mahallalar bo\'yicha samaradorlik ma\'lumotlari topilmadi.</p>';
+    return;
+  }
+
+  const avg = Math.round(items.reduce((acc, x) => acc + x.effectiveness, 0) / items.length);
+
+  el.innerHTML = `
+    <div class="chart-card-head">
+      <div>
+        <h2>${escapeHtml(effData.tuman || 'Tuman')} — Barcha mahallalar samaradorligi grafigi</h2>
+        <p class="hint">Tuman bo'yicha barcha mahallalar kesimida bajarilgan ishlar samaradorligi (${items.length} ta mahalla)</p>
+      </div>
+      <div class="eff-score-badge" style="border-color:${effectivenessColor(avg)};color:${effectivenessColor(avg)}">
+        <span>${avg}%</span>
+        <small>O'rtacha</small>
+      </div>
+    </div>
+    <div class="eff-bar-list">
+      ${items
+        .map(
+          (m) => `
+        <div class="eff-bar-row">
+          <div class="eff-bar-label">
+            <strong>${escapeHtml(m.mahalla)}</strong>
+            <small>${escapeHtml(m.tuman)} • ${m.resolved}/${m.total}</small>
+          </div>
+          <div class="eff-bar-track">
+            <div class="eff-bar-fill" style="width:${m.effectiveness}%;background:${effectivenessColor(m.effectiveness)}"></div>
+          </div>
+          <div class="eff-bar-value"><strong>${m.effectiveness}%</strong></div>
+        </div>`
+        )
+        .join('')}
+    </div>
+  `;
+}
+
 async function loadHokimDashboard() {
   if (!state.user) return navigateTo('kirish');
   const params = new URLSearchParams();
@@ -1104,19 +1160,26 @@ async function loadHokimDashboard() {
   } else if (state.user.role === 'tuman_hokimi' && state.user.tuman) {
     params.set('tuman', state.user.tuman);
   }
-  const data = await apiFetch(`/api/reports?${params.toString()}`);
+  const [data, effData] = await Promise.all([
+    apiFetch(`/api/reports?${params.toString()}`),
+    apiFetch('/api/effectiveness'),
+  ]);
   state.reports = data.reports || [];
   document.getElementById('hokim-dash-subtitle').textContent =
-    `${state.user.fullName} (${state.user.tuman || ''} ${state.user.mahalla || ''}) — Murojaatlar va aholi telefon raqamlari`;
+    `${state.user.fullName} (${state.user.tuman || ''} — ${state.user.mahalla || ''}) — Samaradorlik va murojaatlar`;
+  renderMahallaEffectivenessChart(effData);
   renderReportCards('hokim-reports-list', state.reports);
 }
 
 async function loadTumanMonitoring() {
   if (!state.user) return navigateTo('kirish');
-  const [monData, repData] = await Promise.all([
+  const [monData, repData, effData] = await Promise.all([
     apiFetch('/api/tuman/monitoring'),
     apiFetch(`/api/reports${state.user.role === 'tuman_hokimi' ? `?tuman=${encodeURIComponent(state.user.tuman)}` : ''}`),
+    apiFetch('/api/effectiveness'),
   ]);
+
+  renderTumanEffectivenessChart(effData);
 
   const tbody = document.getElementById('tuman-monitoring-tbody');
   tbody.innerHTML = (monData.mahallaHokimlari || [])

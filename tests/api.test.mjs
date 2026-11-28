@@ -37,16 +37,16 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
   const { server, baseUrl } = await startServer(app);
 
   try {
-    // 1. Meta & Stats
+    // 1. Meta & Stats (all 11 Tashkent districts)
     const metaRes = await fetch(`${baseUrl}/api/meta`);
     assert.equal(metaRes.status, 200);
     const meta = await metaRes.json();
     assert.equal(meta.appName, 'Toshkent360');
     assert.equal(meta.slogan, "Har bir muammo e'tiborda.");
     assert.equal(meta.fineAmountUzs, 500000);
-    assert.ok(meta.districts.length >= 5);
+    assert.equal(meta.districts.length, 11);
 
-    // 2. Root Admin auto-login rule (notmeme1704@gmail.com / 12345678 without phone)
+    // 2. Three official email+password logins (no SMS required)
     const badAdminRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -57,27 +57,62 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     const adminLoginRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'notmeme1704@gmail.com', password: '12345678' }),
+      body: JSON.stringify({ email: 'notmeme1704@gmail.com', password: 'Toshkent2026!' }),
     });
     assert.equal(adminLoginRes.status, 200);
     const adminData = await adminLoginRes.json();
     assert.equal(adminData.user.isSuperAdmin, true);
     const adminToken = adminData.token;
 
-    // 3. Unknown hokim cannot log in or self-register
+    const tumanLoginRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'chilonzor.nazorat@toshkent360.uz', password: 'Chilonzor2026!' }),
+    });
+    assert.equal(tumanLoginRes.status, 200);
+    const tumanData = await tumanLoginRes.json();
+    const tumanToken = tumanData.token;
+
+    const mfyLoginRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'chilonzor1.mfy@toshkent360.uz', password: 'Mahalla2026!' }),
+    });
+    assert.equal(mfyLoginRes.status, 200);
+    const mfyData = await mfyLoginRes.json();
+    const mfyToken = mfyData.token;
+
+    // Role-scoped effectiveness graph:
+    // Mahalla sees ONLY its own mahalla; Tuman sees ALL mahallas in tuman
+    const mfyEffRes = await fetch(`${baseUrl}/api/effectiveness`, {
+      headers: { Authorization: `Bearer ${mfyToken}` },
+    });
+    assert.equal(mfyEffRes.status, 200);
+    const mfyEff = await mfyEffRes.json();
+    assert.equal(mfyEff.scope, 'mahalla');
+    assert.equal(mfyEff.items.length, 1);
+    assert.equal(mfyEff.items[0].mahalla, 'Chilonzor-1 MFY');
+
+    const tumanEffRes = await fetch(`${baseUrl}/api/effectiveness`, {
+      headers: { Authorization: `Bearer ${tumanToken}` },
+    });
+    assert.equal(tumanEffRes.status, 200);
+    const tumanEff = await tumanEffRes.json();
+    assert.equal(tumanEff.scope, 'tuman');
+    assert.ok(tumanEff.items.length >= 2);
+
+    // 3. Unknown staff cannot log in or self-register
     const unknownHokimRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'hacker@mail.uz',
         password: '12345678',
-        phone: '+998901234567',
-        code: '123456',
       }),
     });
     assert.equal(unknownHokimRes.status, 401);
 
-    // 4. Root Admin adds a new Mahalla Hokimi
+    // 4. Root Admin adds a new MFY Raisi
     const addHokimRes = await fetch(`${baseUrl}/api/admin/hokims`, {
       method: 'POST',
       headers: {
@@ -86,7 +121,7 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
       },
       body: JSON.stringify({
         role: 'mahalla_hokimi',
-        fullName: 'Yangi Mahalla Hokimi',
+        fullName: 'Yangi Mahalla Raisi',
         email: 'novza.hokim@shaharnazorati.uz',
         phone: '+998909998877',
         password: 'SecretPassword1',
@@ -96,32 +131,13 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     });
     assert.equal(addHokimRes.status, 201);
 
-    // 5. New Mahalla Hokimi logs in WITH email + password + phone + SMS OTP
-    const hokimOtpRes = await fetch(`${baseUrl}/api/auth/request-otp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        role: 'hokim',
-        email: 'novza.hokim@shaharnazorati.uz',
-        password: 'SecretPassword1',
-        phone: '+998909998877',
-      }),
-    });
-    assert.equal(hokimOtpRes.status, 200);
-    const hokimOtp = await hokimOtpRes.json();
-    assert.equal(hokimOtp.ok, true);
-    assert.equal(hokimOtp.demoCode, undefined); // Never leak/simulate demoCode
-    const hokimSms = sentSms.find((s) => s.phone === '+998909998877');
-    assert.ok(hokimSms && /^\d{6}$/.test(hokimSms.code));
-
+    // 5. New MFY Raisi logs in WITH email + password (no SMS needed)
     const hokimLoginRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'novza.hokim@shaharnazorati.uz',
         password: 'SecretPassword1',
-        phone: '+998909998877',
-        code: hokimSms.code,
       }),
     });
     assert.equal(hokimLoginRes.status, 200);
@@ -309,28 +325,14 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     assert.equal(verifyRes.status, 200);
     assert.equal((await verifyRes.json()).report.status, 'hal_qilindi');
 
-    // 12. Tuman Hokimi login + monitoring
-    const tumanOtpRes = await fetch(`${baseUrl}/api/auth/request-otp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        role: 'hokim',
-        email: 'chilonzor.tuman@shaharnazorati.uz',
-        password: 'Hokim2026!',
-        phone: '+998901112233',
-      }),
-    });
-    const tumanOtp = await tumanOtpRes.json();
-    const tumanOtpCode = db.prepare(`SELECT code FROM otp_codes WHERE phone = '+998901112233' AND used = 0 ORDER BY id DESC LIMIT 1`).get()?.code;
+    // 12. Tuman Mas'ul Vakili login (no SMS) + monitoring
     const tumanLogin = await (
       await fetch(`${baseUrl}/api/auth/hokim/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: 'chilonzor.tuman@shaharnazorati.uz',
-          password: 'Hokim2026!',
-          phone: '+998901112233',
-          code: tumanOtpCode,
+          email: 'chilonzor.nazorat@toshkent360.uz',
+          password: 'Chilonzor2026!',
         }),
       })
     ).json();
@@ -343,11 +345,11 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     assert.ok(novzaRow);
     assert.equal(novzaRow.verifiedResolved, 1);
 
-    // 13. Mahalla Hokimi auto-login (abcdef123@gmail.com / 12345678 without phone)
+    // 13. MFY Raisi login (chilonzor1.mfy@toshkent360.uz / Mahalla2026! without SMS)
     const mahAutoRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'abcdef123@gmail.com', password: '12345678' }),
+      body: JSON.stringify({ email: 'chilonzor1.mfy@toshkent360.uz', password: 'Mahalla2026!' }),
     });
     assert.equal(mahAutoRes.status, 200);
     const mahAutoData = await mahAutoRes.json();

@@ -20,7 +20,10 @@ import {
 import { sendSmsOtp } from './sms.js';
 
 const ROOT_ADMIN_EMAIL = 'notmeme1704@gmail.com';
-const MAHALLA_HOKIM_EMAIL = 'abcdef123@gmail.com';
+// Official login accounts (no SMS needed):
+// 1. notmeme1704@gmail.com          / Toshkent2026!   → Bosh Nazoratchi (super_admin)
+// 2. chilonzor.nazorat@toshkent360.uz / Chilonzor2026! → Tuman Mas'ul Xodimi
+// 3. chilonzor1.mfy@toshkent360.uz  / Mahalla2026!   → MFY Fuqarolar Yig'ini Raisi
 const FINE_AMOUNT_UZS = 500000;
 const OTP_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
 const OTP_COOLDOWN_MS = 60 * 1000; // 60 seconds resend cooldown
@@ -381,70 +384,10 @@ export function createApp({
     const clientIp = req.ip || 'unknown';
 
     if (purpose === 'hokim_login') {
-      if (email === ROOT_ADMIN_EMAIL || email === MAHALLA_HOKIM_EMAIL) {
-        return res.json({
-          ok: true,
-          autoLoginAllowed: true,
-          message: "Telefon raqamisiz kirish faol.",
-        });
-      }
-
-      if (!email || !password) {
-        return res.status(400).json({
-          error: "Hokim sifatida kirish uchun elektron pochta va parolni kiriting.",
-        });
-      }
-
-      const hokim = db
-        .prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role IN ('mahalla_hokimi', 'tuman_hokimi')")
-        .get(email);
-
-      if (!hokim || !verifyPassword(String(password), hokim.password_hash)) {
-        return res.status(401).json({
-          error: "Elektron pochta yoki parol noto'g'ri, yoxud siz hokim sifatida ro'yxatdan o'tmagansiz.",
-        });
-      }
-
-      const phone = normalizePhone(rawPhone);
-      if (!isValidUzbekPhone(phone) || phone !== hokim.phone) {
-        return res.status(401).json({
-          error: "Kiritilgan telefon raqami ushbu hokim hisobiga biriktirilgan raqamga mos kelmadi.",
-        });
-      }
-
-      const guard = checkOtpRateLimitAndCooldown(phone, clientIp);
-      if (!guard.ok) {
-        return res.status(guard.status).json({
-          error: guard.error,
-          retryAfterSeconds: guard.retryAfterSeconds,
-        });
-      }
-
-      const code = generateOtpCode();
-      try {
-        await smsSender(phone, code);
-      } catch (err) {
-        return res.status(err.status || 502).json({
-          error: err.message || "SMS yuborishda xatolik yuz berdi.",
-        });
-      }
-
-      const now = new Date();
-      const expires = new Date(now.getTime() + OTP_EXPIRY_MS).toISOString();
-      db.prepare('UPDATE otp_codes SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0').run(
-        phone,
-        purpose
-      );
-      db.prepare(
-        'INSERT INTO otp_codes (phone, purpose, code, attempts, ip_address, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?, ?, 0, ?)'
-      ).run(phone, purpose, code, clientIp, expires, now.toISOString());
-
       return res.json({
         ok: true,
-        phone,
-        expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
-        cooldownSeconds: Math.floor(OTP_COOLDOWN_MS / 1000),
-        message: `Tasdiqlash kodi ${phone} raqamiga SMS orqali yuborildi. Kod 5 daqiqa amal qiladi.`,
+        autoLoginAllowed: true,
+        message: "Mas'ul xodimlar SMS kodsiz, faqat pochta va parol orqali kiradi.",
       });
     }
 
@@ -605,17 +548,17 @@ export function createApp({
     // Only if email === 'notmeme1704@gmail.com' and password === '12345678',
     // enter automatically WITHOUT phone number; otherwise reject!
     if (email === ROOT_ADMIN_EMAIL) {
-      if (String(password) !== '12345678') {
-        return res.status(401).json({
-          error: "Parol noto'g'ri. Kirish rad etildi.",
-        });
-      }
       const adminUser = db
         .prepare("SELECT * FROM users WHERE LOWER(email) = ? AND is_super_admin = 1")
         .get(ROOT_ADMIN_EMAIL);
 
       if (!adminUser) {
         return res.status(500).json({ error: "Bosh nazoratchi hisobi topilmadi." });
+      }
+      if (!verifyPassword(String(password), adminUser.password_hash)) {
+        return res.status(401).json({
+          error: "Parol noto'g'ri. Kirish rad etildi.",
+        });
       }
 
       const token = signToken({ userId: adminUser.id, role: adminUser.role });
@@ -626,59 +569,22 @@ export function createApp({
       });
     }
 
-    // Mahalla Hokimi auto-login (abcdef123@gmail.com / 12345678 — no phone needed)
-    if (email === MAHALLA_HOKIM_EMAIL) {
-      if (String(password) !== '12345678') {
-        return res.status(401).json({
-          error: "Parol noto'g'ri. Kirish rad etildi.",
-        });
-      }
-      const mahHokim = db
-        .prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = 'mahalla_hokimi'")
-        .get(MAHALLA_HOKIM_EMAIL);
-      if (!mahHokim) {
-        return res.status(500).json({ error: "Mahalla hokimi hisobi topilmadi." });
-      }
-      const token = signToken({ userId: mahHokim.id, role: mahHokim.role });
-      return res.json({
-        ok: true,
-        token,
-        user: serializeUser(mahHokim),
-      });
-    }
-
-    // All other hokims MUST already exist, match password, match registered phone, AND pass SMS OTP
+    // All mahalla/tuman hokimlari log in with email + password only (no SMS OTP)
     const hokim = db
       .prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role IN ('mahalla_hokimi', 'tuman_hokimi')")
       .get(email);
 
     if (!hokim || !verifyPassword(String(password), hokim.password_hash)) {
       return res.status(401).json({
-        error: "Kirish rad etildi. Hokim hisobi topilmadi yoki parol noto'g'ri.",
+        error: "Kirish rad etildi. Hisob topilmadi yoki parol noto'g'ri.",
       });
     }
 
-    const phone = normalizePhone(rawPhone);
-    if (!isValidUzbekPhone(phone) || phone !== hokim.phone) {
-      return res.status(401).json({
-        error: "Hokim hisobiga biriktirilgan telefon raqami noto'g'ri.",
-      });
-    }
-
-    const otpCheck = verifyOtpCode(phone, 'hokim_login', rawCode);
-    if (!otpCheck.ok) {
-      return res.status(otpCheck.status).json({ error: otpCheck.error });
-    }
-
-    const now = new Date().toISOString();
-    db.prepare('UPDATE users SET phone_verified = 1, phone_verified_at = ? WHERE id = ?').run(now, hokim.id);
-    const updatedHokim = db.prepare('SELECT * FROM users WHERE id = ?').get(hokim.id);
-
-    const token = signToken({ userId: updatedHokim.id, role: updatedHokim.role });
+    const token = signToken({ userId: hokim.id, role: hokim.role });
     return res.json({
       ok: true,
       token,
-      user: serializeUser(updatedHokim),
+      user: serializeUser(hokim),
     });
   });
 
@@ -1190,6 +1096,145 @@ export function createApp({
     });
 
     res.json({ mahallaHokimlari: summary });
+  });
+
+  // ---------- EFFECTIVENESS GRAPH DATA (ROLE-SCOPED) ----------
+  // Mahalla MFY Raisi sees ONLY their own mahalla's effectiveness graph.
+  // Tuman Hokimligi & Shahar Bosh Nazoratchisi see ALL mahallas' effectiveness graph.
+  app.get('/api/effectiveness', requireHokim, (req, res) => {
+    const isMahallaOnly = req.user.role === 'mahalla_hokimi';
+    const filterTuman = isMahallaOnly
+      ? req.user.tuman
+      : req.user.role === 'tuman_hokimi'
+        ? req.user.tuman
+        : req.query.tuman || null;
+
+    if (isMahallaOnly) {
+      const s = db
+        .prepare(
+          `SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN status = 'hal_qilindi' THEN 1 ELSE 0 END) AS resolved,
+            SUM(CASE WHEN status = 'aholi_tasdigi_kutilmoqda' THEN 1 ELSE 0 END) AS awaiting,
+            SUM(CASE WHEN status = 'jarayonda' THEN 1 ELSE 0 END) AS inProgress,
+            SUM(CASE WHEN status = 'kutilmoqda' THEN 1 ELSE 0 END) AS pending,
+            SUM(CASE WHEN status = 'rad_etildi_qayta' THEN 1 ELSE 0 END) AS rejected
+          FROM reports
+          WHERE tuman = ? AND mahalla = ?`
+        )
+        .get(req.user.tuman, req.user.mahalla) || {};
+
+      const total = s.total || 0;
+      const resolved = s.resolved || 0;
+      const effectiveness = total > 0 ? Math.round((resolved / total) * 100) : 100;
+
+      const categories = db
+        .prepare(
+          `SELECT category,
+                  COUNT(*) AS total,
+                  SUM(CASE WHEN status = 'hal_qilindi' THEN 1 ELSE 0 END) AS resolved
+           FROM reports
+           WHERE tuman = ? AND mahalla = ?
+           GROUP BY category
+           ORDER BY total DESC`
+        )
+        .all(req.user.tuman, req.user.mahalla);
+
+      return res.json({
+        scope: 'mahalla',
+        tuman: req.user.tuman,
+        mahalla: req.user.mahalla,
+        items: [
+          {
+            tuman: req.user.tuman,
+            mahalla: req.user.mahalla,
+            total,
+            resolved,
+            awaiting: s.awaiting || 0,
+            inProgress: s.inProgress || 0,
+            pending: s.pending || 0,
+            rejected: s.rejected || 0,
+            effectiveness,
+          },
+        ],
+        categories,
+      });
+    }
+
+    // Tuman or Super Admin: aggregate across ALL mahallas in scope
+    const whereParts = [];
+    const params = [];
+    if (filterTuman) {
+      whereParts.push('tuman = ?');
+      params.push(filterTuman);
+    }
+    const whereSql = whereParts.length ? `WHERE ${whereParts.join(' AND ')}` : '';
+
+    const rows = db
+      .prepare(
+        `SELECT
+          tuman,
+          mahalla,
+          COUNT(*) AS total,
+          SUM(CASE WHEN status = 'hal_qilindi' THEN 1 ELSE 0 END) AS resolved,
+          SUM(CASE WHEN status = 'aholi_tasdigi_kutilmoqda' THEN 1 ELSE 0 END) AS awaiting,
+          SUM(CASE WHEN status = 'jarayonda' THEN 1 ELSE 0 END) AS inProgress,
+          SUM(CASE WHEN status = 'kutilmoqda' THEN 1 ELSE 0 END) AS pending,
+          SUM(CASE WHEN status = 'rad_etildi_qayta' THEN 1 ELSE 0 END) AS rejected
+        FROM reports
+        ${whereSql}
+        GROUP BY tuman, mahalla
+        ORDER BY tuman ASC, mahalla ASC`
+      )
+      .all(...params);
+
+    // Also include seeded mahalla hokimlari that may have 0 reports yet
+    const hokimWhere = filterTuman
+      ? "WHERE role = 'mahalla_hokimi' AND tuman = ?"
+      : "WHERE role = 'mahalla_hokimi'";
+    const hokimMahallas = filterTuman
+      ? db.prepare(`SELECT DISTINCT tuman, mahalla FROM users ${hokimWhere}`).all(filterTuman)
+      : db.prepare(`SELECT DISTINCT tuman, mahalla FROM users ${hokimWhere}`).all();
+
+    const byKey = new Map();
+    for (const r of rows) {
+      const total = r.total || 0;
+      const resolved = r.resolved || 0;
+      byKey.set(`${r.tuman}::${r.mahalla}`, {
+        tuman: r.tuman,
+        mahalla: r.mahalla,
+        total,
+        resolved,
+        awaiting: r.awaiting || 0,
+        inProgress: r.inProgress || 0,
+        pending: r.pending || 0,
+        rejected: r.rejected || 0,
+        effectiveness: total > 0 ? Math.round((resolved / total) * 100) : 100,
+      });
+    }
+    for (const hm of hokimMahallas) {
+      const key = `${hm.tuman}::${hm.mahalla}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          tuman: hm.tuman,
+          mahalla: hm.mahalla,
+          total: 0,
+          resolved: 0,
+          awaiting: 0,
+          inProgress: 0,
+          pending: 0,
+          rejected: 0,
+          effectiveness: 100,
+        });
+      }
+    }
+
+    const items = Array.from(byKey.values()).sort((a, b) => b.effectiveness - a.effectiveness || b.total - a.total);
+    return res.json({
+      scope: filterTuman ? 'tuman' : 'shahar',
+      tuman: filterTuman || 'Barcha tumanlar',
+      items,
+    });
   });
 
   app.post('/api/tuman/escalate/:reportId', requireTumanOrAdmin, (req, res) => {
