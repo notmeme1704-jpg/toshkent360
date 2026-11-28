@@ -219,7 +219,7 @@ export function createApp({
   // ---------- META & STATS ----------
   app.get('/api/meta', (_req, res) => {
     res.json({
-      appName: 'SHAHAR NAZORATI',
+      appName: 'Toshkent360',
       slogan: "Har bir muammo e'tiborda.",
       fineAmountUzs: FINE_AMOUNT_UZS,
       termsCheckboxText: EXACT_TERMS_CHECKBOX_TEXT,
@@ -305,6 +305,7 @@ export function createApp({
         ok: true,
         phone,
         expiresInSeconds: 600,
+        demoCode: code,
         message: "Tasdiqlash kodi telefon raqamingizga yuborildi.",
       });
     }
@@ -334,6 +335,7 @@ export function createApp({
       ok: true,
       phone,
       expiresInSeconds: 600,
+      demoCode: code,
       message: "SMS tasdiqlash kodi yuborildi.",
     });
   });

@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.ShaharNazorati" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0C2340</item>
+    </style>
+</resources>

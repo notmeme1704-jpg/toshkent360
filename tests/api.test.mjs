@@ -1,0 +1,326 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../server/app.js';
+
+function createTestEnv() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shahar-nazorati-test-'));
+  const dbPath = path.join(tmpDir, 'test.db');
+  const uploadsDir = path.join(tmpDir, 'uploads');
+  const { app, db } = createApp({ dbPath, uploadsDir });
+  return { app, db, tmpDir };
+}
+
+async function startServer(app) {
+  return new Promise((resolve) => {
+    const server = app.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and monitoring', async () => {
+  const { app, db, tmpDir } = createTestEnv();
+  const { server, baseUrl } = await startServer(app);
+
+  try {
+    // 1. Meta & Stats
+    const metaRes = await fetch(`${baseUrl}/api/meta`);
+    assert.equal(metaRes.status, 200);
+    const meta = await metaRes.json();
+    assert.equal(meta.appName, 'Toshkent360');
+    assert.equal(meta.slogan, "Har bir muammo e'tiborda.");
+    assert.equal(meta.fineAmountUzs, 500000);
+    assert.ok(meta.districts.length >= 5);
+
+    // 2. Root Admin auto-login rule (notmeme1704@gmail.com / 12345678 without phone)
+    const badAdminRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'notmeme1704@gmail.com', password: 'wrongpassword' }),
+    });
+    assert.equal(badAdminRes.status, 401);
+
+    const adminLoginRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'notmeme1704@gmail.com', password: '12345678' }),
+    });
+    assert.equal(adminLoginRes.status, 200);
+    const adminData = await adminLoginRes.json();
+    assert.equal(adminData.user.isSuperAdmin, true);
+    const adminToken = adminData.token;
+
+    // 3. Unknown hokim cannot log in or self-register
+    const unknownHokimRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'hacker@mail.uz',
+        password: '12345678',
+        phone: '+998901234567',
+        code: '123456',
+      }),
+    });
+    assert.equal(unknownHokimRes.status, 401);
+
+    // 4. Root Admin adds a new Mahalla Hokimi
+    const addHokimRes = await fetch(`${baseUrl}/api/admin/hokims`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        role: 'mahalla_hokimi',
+        fullName: 'Yangi Mahalla Hokimi',
+        email: 'novza.hokim@shaharnazorati.uz',
+        phone: '+998909998877',
+        password: 'SecretPassword1',
+        tuman: 'Chilonzor tumani',
+        mahalla: 'Novza MFY',
+      }),
+    });
+    assert.equal(addHokimRes.status, 201);
+
+    // 5. New Mahalla Hokimi logs in WITH email + password + phone + SMS OTP
+    const hokimOtpRes = await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        role: 'hokim',
+        email: 'novza.hokim@shaharnazorati.uz',
+        password: 'SecretPassword1',
+        phone: '+998909998877',
+      }),
+    });
+    assert.equal(hokimOtpRes.status, 200);
+    const hokimOtp = await hokimOtpRes.json();
+    assert.ok(hokimOtp.demoCode);
+
+    const hokimLoginRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'novza.hokim@shaharnazorati.uz',
+        password: 'SecretPassword1',
+        phone: '+998909998877',
+        code: db.prepare(`SELECT code FROM otp_codes WHERE phone = '+998909998877' AND used = 0 ORDER BY id DESC LIMIT 1`).get()?.code,
+      }),
+    });
+    assert.equal(hokimLoginRes.status, 200);
+    const hokimData = await hokimLoginRes.json();
+    const hokimToken = hokimData.token;
+
+    // 6. Mahalla Hokimi CANNOT add another hokim (only notmeme1704@gmail.com can)
+    const forbiddenAddRes = await fetch(`${baseUrl}/api/admin/hokims`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${hokimToken}`,
+      },
+      body: JSON.stringify({
+        role: 'mahalla_hokimi',
+        fullName: 'Ruxsatsiz Hokim',
+        email: 'unauth@mail.uz',
+        phone: '+998901110000',
+        password: 'Password123',
+        tuman: 'Chilonzor tumani',
+        mahalla: 'Lutfiy MFY',
+      }),
+    });
+    assert.equal(forbiddenAddRes.status, 403);
+
+    // 7. Aholi OTP + Login (rejects without terms, succeeds with terms)
+    const aholiOtpRes = await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'aholi', phone: '+998911234567' }),
+    });
+    assert.equal(aholiOtpRes.status, 200);
+    const aholiOtp = await aholiOtpRes.json();
+
+    const aholiNoTerms = await fetch(`${baseUrl}/api/auth/aholi/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Dilmurod Rustamov',
+        email: 'dilmurod@mail.uz',
+        phone: '+998911234567',
+        code: db.prepare(`SELECT code FROM otp_codes WHERE phone = '+998911234567' AND used = 0 ORDER BY id DESC LIMIT 1`).get()?.code,
+        tuman: 'Chilonzor tumani',
+        mahalla: 'Novza MFY',
+        termsAccepted: false,
+      }),
+    });
+    assert.equal(aholiNoTerms.status, 400);
+
+    // Need a fresh OTP since the previous one was consumed
+    const aholiOtp2Res = await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'aholi', phone: '+998911234567' }),
+    });
+    assert.equal(aholiOtp2Res.status, 200);
+
+    const aholiLoginRes = await fetch(`${baseUrl}/api/auth/aholi/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Dilmurod Rustamov',
+        email: 'dilmurod@mail.uz',
+        phone: '+998911234567',
+        code: db.prepare(`SELECT code FROM otp_codes WHERE phone = '+998911234567' AND used = 0 ORDER BY id DESC LIMIT 1`).get()?.code,
+        tuman: 'Chilonzor tumani',
+        mahalla: 'Novza MFY',
+        termsAccepted: true,
+      }),
+    });
+    assert.equal(aholiLoginRes.status, 200);
+    const aholiData = await aholiLoginRes.json();
+    const aholiToken = aholiData.token;
+
+    // 8. Report submission WITHOUT T&C checkbox must be rejected
+    const fakePhoto = new Blob([Buffer.alloc(1024, 0xff)], { type: 'image/jpeg' });
+    const fakeVideo = new Blob([Buffer.alloc(2048, 0xaa)], { type: 'video/mp4' });
+
+    const fdNoTerms = new FormData();
+    fdNoTerms.append('title', "Novza ko'chasidagi yoritish muammosi");
+    fdNoTerms.append('category', "Ko'cha yoritilishi");
+    fdNoTerms.append('description', "Kechqurunlari chiroqlar umuman yonmayapti, yo'l qorong'i.");
+    fdNoTerms.append('tuman', 'Chilonzor tumani');
+    fdNoTerms.append('mahalla', 'Novza MFY');
+    fdNoTerms.append('addressDetail', "Novza ko'chasi, 4-uy");
+    fdNoTerms.append('latitude', '41.2891');
+    fdNoTerms.append('longitude', '69.2221');
+    fdNoTerms.append('isPublicProblem', 'true');
+    fdNoTerms.append('termsAccepted', 'false');
+    fdNoTerms.append('media', fakePhoto, 'photo1.jpg');
+
+    const noTermsRepRes = await fetch(`${baseUrl}/api/reports`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${aholiToken}` },
+      body: fdNoTerms,
+    });
+    assert.equal(noTermsRepRes.status, 400);
+    const noTermsBody = await noTermsRepRes.json();
+    assert.equal(noTermsBody.error, 'Davom etish uchun foydalanish shartlariga rozilik bildirishingiz kerak.');
+
+    // 9. Report submission WITH T&C + multiple media (photo + video) succeeds & records DB timestamp
+    const fdValid = new FormData();
+    fdValid.append('title', "Novza ko'chasidagi yoritish muammosi");
+    fdValid.append('category', "Ko'cha yoritilishi");
+    fdValid.append('description', "Kechqurunlari chiroqlar umuman yonmayapti, yo'l qorong'i va xavfli.");
+    fdValid.append('tuman', 'Chilonzor tumani');
+    fdValid.append('mahalla', 'Novza MFY');
+    fdValid.append('addressDetail', "Novza ko'chasi, 4-uy");
+    fdValid.append('latitude', '41.2891');
+    fdValid.append('longitude', '69.2221');
+    fdValid.append('isPublicProblem', 'true');
+    fdValid.append('termsAccepted', 'true');
+    fdValid.append('media', fakePhoto, 'photo1.jpg');
+    fdValid.append('media', fakeVideo, 'clip1.mp4');
+
+    const validRepRes = await fetch(`${baseUrl}/api/reports`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${aholiToken}` },
+      body: fdValid,
+    });
+    assert.equal(validRepRes.status, 201);
+    const createdRep = (await validRepRes.json()).report;
+    assert.equal(createdRep.media.length, 2);
+    assert.equal(createdRep.termsAccepted, true);
+    assert.ok(createdRep.termsAcceptedAt);
+
+    // Check DB terms_acceptances table recorded both login & report_submission
+    const termsRows = db
+      .prepare('SELECT context, accepted_at FROM terms_acceptances WHERE user_id = ?')
+      .all(aholiData.user.id);
+    assert.equal(termsRows.length, 2);
+
+    // 10. Public viewer does NOT see phone number; Hokim DOES see phone number
+    const publicList = await (await fetch(`${baseUrl}/api/reports`)).json();
+    const pubItem = publicList.reports.find((r) => r.id === createdRep.id);
+    assert.equal(pubItem.reporterPhone, null);
+
+    const hokimList = await (
+      await fetch(`${baseUrl}/api/reports`, { headers: { Authorization: `Bearer ${hokimToken}` } })
+    ).json();
+    const hokimItem = hokimList.reports.find((r) => r.id === createdRep.id);
+    assert.equal(hokimItem.reporterPhone, '+998911234567');
+
+    // 11. Hokim marks solved -> Aholi verifies -> Tuman Hokimi monitors
+    const solveFd = new FormData();
+    solveFd.append('action', 'mark_solved');
+    solveFd.append('note', "Yoritish ustunlari almashtirildi.");
+    const solveRes = await fetch(`${baseUrl}/api/reports/${createdRep.id}/hokim-action`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${hokimToken}` },
+      body: solveFd,
+    });
+    assert.equal(solveRes.status, 200);
+    assert.equal((await solveRes.json()).report.status, 'aholi_tasdigi_kutilmoqda');
+
+    const verifyFd = new FormData();
+    verifyFd.append('decision', 'approve');
+    verifyFd.append('note', 'Tasdiqlayman, chiroqlar yondi.');
+    const verifyRes = await fetch(`${baseUrl}/api/reports/${createdRep.id}/resident-verify`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${aholiToken}` },
+      body: verifyFd,
+    });
+    assert.equal(verifyRes.status, 200);
+    assert.equal((await verifyRes.json()).report.status, 'hal_qilindi');
+
+    // 12. Tuman Hokimi login + monitoring
+    const tumanOtpRes = await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        role: 'hokim',
+        email: 'chilonzor.tuman@shaharnazorati.uz',
+        password: 'Hokim2026!',
+        phone: '+998901112233',
+      }),
+    });
+    const tumanOtp = await tumanOtpRes.json();
+    const tumanOtpCode = db.prepare(`SELECT code FROM otp_codes WHERE phone = '+998901112233' AND used = 0 ORDER BY id DESC LIMIT 1`).get()?.code;
+    const tumanLogin = await (
+      await fetch(`${baseUrl}/api/auth/hokim/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'chilonzor.tuman@shaharnazorati.uz',
+          password: 'Hokim2026!',
+          phone: '+998901112233',
+          code: tumanOtpCode,
+        }),
+      })
+    ).json();
+    const monRes = await fetch(`${baseUrl}/api/tuman/monitoring`, {
+      headers: { Authorization: `Bearer ${tumanLogin.token}` },
+    });
+    assert.equal(monRes.status, 200);
+    const monData = await monRes.json();
+    const novzaRow = monData.mahallaHokimlari.find((h) => h.mahalla === 'Novza MFY');
+    assert.ok(novzaRow);
+    assert.equal(novzaRow.verifiedResolved, 1);
+
+    // 13. Mahalla Hokimi auto-login (abcdef123@gmail.com / 12345678 without phone)
+    const mahAutoRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'abcdef123@gmail.com', password: '12345678' }),
+    });
+    assert.equal(mahAutoRes.status, 200);
+    const mahAutoData = await mahAutoRes.json();
+    assert.equal(mahAutoData.user.role, 'mahalla_hokimi');
+  } finally {
+    server.close();
+    db.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

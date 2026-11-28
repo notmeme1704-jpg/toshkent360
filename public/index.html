@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Toshkent360 — Har bir muammo e'tiborda.</title>
+  <meta name="description" content="Toshkent shahri mahallalaridagi jamoat muammolari yuzasidan aholi murojaatlarini qabul qilish, hal etish va jamoatchilik nazorati portali.">
+  <meta name="theme-color" content="#0c2340">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Asosiy kontentga o'tish</a>
+
+  <!-- Official Government Top Strip -->
+  <div class="gov-top-strip">
+    <div class="container gov-top-inner">
+      <span>Toshkent shahar mahalla jamoat muammolari nazorat portali</span>
+      <span class="gov-badge-inline">Rasmiy murojaat va jamoatchilik tasdig'i tizimi</span>
+    </div>
+  </div>
+
+  <!-- Semantic Header & Responsive Navigation (modern-web-guidance navbar pattern) -->
+  <header class="site-header" id="site-header">
+    <div class="container header-inner" id="header-inner">
+      <a class="site-logo" href="#bosh-sahifa" data-nav="bosh-sahifa">
+        <svg class="brand-emblem" viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+          <path d="M20 2L5 8.5v10.8c0 9.4 6.4 17.8 15 20.2 8.6-2.4 15-10.8 15-20.2V8.5L20 2z" fill="#0c2340" stroke="#93c5fd" stroke-width="2"/>
+          <path d="M20 8l9 3.8v6.9c0 6.2-3.9 11.8-9 13.7-5.1-1.9-9-7.5-9-13.7v-6.9L20 8z" fill="#1d63b8"/>
+          <path d="M15.5 20.2l3 3 6.5-6.8" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand-text">
+          <strong class="brand-name">Toshkent360</strong>
+          <small class="brand-slogan">Har bir muammo e'tiborda.</small>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="Asosiy navigatsiya">
+        <button
+          class="menu-button"
+          id="menu-toggle-btn"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+          <span>Menyu</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="#bosh-sahifa" data-nav="bosh-sahifa" aria-current="page">Bosh sahifa</a></li>
+          <li><a href="#muammolar" data-nav="muammolar">Muammolar</a></li>
+          <li><a href="#muammo-yuborish" data-nav="muammo-yuborish">Muammo yuborish</a></li>
+          <li><a href="#biz-haqimizda" data-nav="biz-haqimizda">Biz haqimizda</a></li>
+          <li id="nav-hokim-item" hidden><a href="#hokim-kabineti" data-nav="hokim-kabineti">Hokim kabineti</a></li>
+          <li id="nav-tuman-item" hidden><a href="#tuman-nazorati" data-nav="tuman-nazorati">Tuman nazorati</a></li>
+          <li id="nav-admin-item" hidden><a href="#admin-panel" data-nav="admin-panel">Hokim qo'shish</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-auth" id="header-auth">
+        <button type="button" class="btn btn-outline-light btn-sm" id="nav-login-btn" data-go="kirish">
+          Tizimga kirish
+        </button>
+        <div class="user-pill" id="user-pill" hidden>
+          <div class="user-pill-info">
+            <span class="user-pill-name" id="user-pill-name"></span>
+            <span class="user-pill-role" id="user-pill-role"></span>
+          </div>
+          <button type="button" class="btn btn-outline-light btn-sm" id="logout-btn">Chiqish</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="main-content">
+    <!-- Toast / Live Notification Banner -->
+    <div class="container">
+      <div id="global-alert" class="global-alert" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <!-- ==================== 1. BOSH SAHIFA ==================== -->
+    <section id="view-bosh-sahifa" class="page-view" aria-labelledby="hero-heading">
+      <div class="hero-section">
+        <div class="container hero-grid">
+          <div class="hero-content">
+            <span class="official-kicker">Toshkent shahar jamoatchilik nazorati</span>
+            <h1 id="hero-heading">Toshkent360</h1>
+            <p class="hero-slogan">Har bir muammo e'tiborda.</p>
+            <p class="hero-lead">
+              Mahallangizdagi jamoat muammolari — yo'llar, ko'cha yoritilishi, chiqindi, ichimlik suvi va obodonlashtirish masalalari haqida fotosurat hamda video bilan xabar bering. Mahalla hokimi muammoni hal qiladi, aholi esa bajarilgan ishni shaxsan tasdiqlaydi.
+            </p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary btn-lg" data-go="muammo-yuborish">
+                Muammo haqida xabar berish
+              </button>
+              <button type="button" class="btn btn-secondary btn-lg" data-go="muammolar">
+                Murojaatlarni ko'rish
+              </button>
+            </div>
+            <p class="hero-legal-note">
+              Diqqat: Platforma faqat <strong>jamoat muammolari</strong> uchun mo'ljallangan. Shaxsiy masalalar ko'rib chiqilmaydi.
+            </p>
+          </div>
+
+          <div class="hero-stats-card" aria-label="Platforma statistikasi">
+            <h2 class="card-title-sm">Toshkent shahri bo'yicha jonli ko'rsatkichlar</h2>
+            <div class="stats-grid">
+              <article class="stat-box">
+                <span class="stat-label">Jami murojaatlar</span>
+                <strong class="stat-value" id="stat-total">0</strong>
+              </article>
+              <article class="stat-box stat-box-success">
+                <span class="stat-label">Hal qilingan muammolar</span>
+                <strong class="stat-value" id="stat-resolved">0</strong>
+              </article>
+              <article class="stat-box stat-box-info">
+                <span class="stat-label">Ko'rib chiqilmoqda</span>
+                <strong class="stat-value" id="stat-review">0</strong>
+              </article>
+              <article class="stat-box stat-box-warning">
+                <span class="stat-label">Aholi tasdig'ida</span>
+                <strong class="stat-value" id="stat-awaiting">0</strong>
+              </article>
+            </div>
+            <div class="stat-footnote">
+              Barcha ko'rsatkichlar real vaqt rejimida ma'lumotlar bazasidan yangilanadi.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- How the platform works -->
+      <section class="section container" aria-labelledby="how-it-works-title">
+        <div class="section-header">
+          <h2 id="how-it-works-title">Platforma qanday ishlaydi?</h2>
+          <p>Muammo xabar berilganidan to to'liq bartaraf etilgunga qadar shaffof 4 bosqichli nazorat tizimi</p>
+        </div>
+        <div class="steps-grid">
+          <article class="step-card">
+            <span class="step-num">01</span>
+            <h3>Aholi xabar yuboradi</h3>
+            <p>Fuqaro telefon raqami, SMS kod, pochta va mahallasini tasdiqlab kiradi hamda jamoat muammosining aniq foto/videosini yuboradi.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-num">02</span>
+            <h3>Mahalla hokimi tekshiradi</h3>
+            <p>Mahalla hokimi murojaat manzili, media dalillari va fuqaro telefon raqamini ko'rib, joyiga mas'ul xodim yuboradi.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-num">03</span>
+            <h3>Aholi ishni tasdiqlaydi</h3>
+            <p>Hokim "Hal qilindi" deb belgilagandan so'ng, murojaatchi yoki mahalla aholisi muammo haqiqatan ham hal etilganini tasdiqlaydi.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-num">04</span>
+            <h3>Tuman hokimi nazorati</h3>
+            <p>Tuman hokimi barcha mahalla hokimlarining ish samaradorligini kuzatib boradi va kechikkan muammolar bo'yicha nazorat o'rnatadi.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Public Map of Reported Problems in Tashkent -->
+      <section class="section section-tinted" aria-labelledby="tashkent-map-title">
+        <div class="container">
+          <div class="section-header-row">
+            <div>
+              <h2 id="tashkent-map-title">Toshkent shahri muammolari xaritasi</h2>
+              <p>Barcha tuman va mahallalardan kelib tushgan jamoat muammolarining ochiq xaritasi</p>
+            </div>
+            <div class="map-legend" aria-label="Xarita belgilari">
+              <span class="legend-item"><i class="dot dot-pending"></i> Ko'rib chiqilmoqda</span>
+              <span class="legend-item"><i class="dot dot-progress"></i> Jarayonda</span>
+              <span class="legend-item"><i class="dot dot-verify"></i> Aholi tasdig'ida</span>
+              <span class="legend-item"><i class="dot dot-done"></i> Hal qilingan</span>
+            </div>
+          </div>
+
+          <div class="map-wrapper">
+            <div id="public-map" class="map-canvas" role="region" aria-label="Toshkent shahri murojaatlar xaritasi"></div>
+            <div id="public-map-fallback" class="map-fallback" hidden></div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== 2. MUAMMOLAR ==================== -->
+    <section id="view-muammolar" class="page-view section container" hidden aria-labelledby="problems-heading">
+      <div class="section-header-row">
+        <div>
+          <h1 id="problems-heading">Mahalla muammolari reyestri</h1>
+          <p>Ochiq murojaatlar holati, dalillar va aholi tasdiqlari</p>
+        </div>
+        <button type="button" class="btn btn-primary" data-go="muammo-yuborish">
+          + Yangi muammo yuborish
+        </button>
+      </div>
+
+      <search class="filter-panel">
+        <form id="problems-filter-form" class="filter-grid">
+          <div class="field">
+            <label for="filter-search">Qidiruv</label>
+            <input type="search" id="filter-search" name="search" placeholder="Sarlavha, manzil yoki kod (SN-...)">
+          </div>
+          <div class="field">
+            <label for="filter-tuman">Tuman</label>
+            <select id="filter-tuman" name="tuman">
+              <option value="">Barcha tumanlar</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-mahalla">Mahalla</label>
+            <select id="filter-mahalla" name="mahalla">
+              <option value="">Barcha mahallalar</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-status">Holati</label>
+            <select id="filter-status" name="status">
+              <option value="">Barcha holatlar</option>
+              <option value="kutilmoqda">Yangi (Ko'rib chiqilmoqda)</option>
+              <option value="jarayonda">Jarayonda</option>
+              <option value="aholi_tasdigi_kutilmoqda">Aholi tasdig'i kutilmoqda</option>
+              <option value="hal_qilindi">Hal qilindi (Tasdiqlangan)</option>
+              <option value="rad_etildi_qayta">Aholi rad etdi (Qayta)</option>
+              <option value="shaxsiy_rad_etildi">Shaxsiy muammo (Rad etilgan)</option>
+              <option value="yolg_on_jarima">Yolg'on xabar (500 000 so'm jarima)</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button type="submit" class="btn btn-primary">Saralash</button>
+            <button type="button" class="btn btn-outline" id="filter-reset-btn">Tozalash</button>
+          </div>
+        </form>
+      </search>
+
+      <div id="problems-list" class="reports-grid" aria-live="polite"></div>
+    </section>
+
+    <!-- ==================== 3. MUAMMO YUBORISH ==================== -->
+    <section id="view-muammo-yuborish" class="page-view section container" hidden aria-labelledby="submit-heading">
+      <div class="form-layout">
+        <div class="form-main-card">
+          <div class="section-header">
+            <h1 id="submit-heading">Jamoat muammosi haqida xabar berish</h1>
+            <p>Faqat umumiy foydalanishdagi jamoat muammolarini yuboring. Bitta murojaatga bir nechta aniq fotosurat va video biriktirishingiz mumkin.</p>
+          </div>
+
+          <div id="submit-auth-gate" class="notice-box notice-warning" hidden>
+            <h3>Xabar yuborish uchun aholi sifatida tizimga kiring</h3>
+            <p>Shaffoflik va yolg'on murojaatlarning oldini olish uchun telefon raqami, SMS kod, pochta va mahalla tasdiqlanishi shart.</p>
+            <button type="button" class="btn btn-primary" data-go="kirish">Aholi sifatida kirish</button>
+          </div>
+
+          <form id="report-submit-form" novalidate>
+            <div class="field">
+              <label for="rep-title">Muammo sarlavhasi <span class="req">*</span></label>
+              <input type="text" id="rep-title" name="title" required minlength="5" maxlength="140" placeholder="Masalan: Chilonzor 1-mavze ko'cha chiroqlari ishlamayapti">
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <label for="rep-category">Muammo toifasi <span class="req">*</span></label>
+                <select id="rep-category" name="category" required></select>
+              </div>
+              <div class="field">
+                <label for="rep-tuman">Tuman <span class="req">*</span></label>
+                <select id="rep-tuman" name="tuman" required></select>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <label for="rep-mahalla">Mahalla <span class="req">*</span></label>
+                <select id="rep-mahalla" name="mahalla" required></select>
+              </div>
+              <div class="field">
+                <label for="rep-address">Aniq ko'cha va mo'ljal <span class="req">*</span></label>
+                <input type="text" id="rep-address" name="addressDetail" required maxlength="200" placeholder="Masalan: Navoiy ko'chasi, 15-uy oldi">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="rep-desc">Muammo tafsiloti <span class="req">*</span></label>
+              <textarea id="rep-desc" name="description" rows="4" required minlength="15" maxlength="1500" placeholder="Muammo qachondan beri mavjudligi va aholiga qanday noqulaylik tug'dirayotganini yozing..."></textarea>
+            </div>
+
+            <!-- Public Problem Confirmation -->
+            <div class="public-only-box">
+              <div class="checkbox-row">
+                <input type="checkbox" id="rep-public-only" name="isPublicProblem" checked required>
+                <label for="rep-public-only">
+                  Ushbu murojaat faqat <strong>jamoat muammosiga</strong> tegishli (shaxsiy uy-joy yoki shaxsiy nizo emas).
+                </label>
+              </div>
+            </div>
+
+            <!-- Multi-photo & Video Upload with High Quality Preview -->
+            <div class="field">
+              <label for="rep-media">Sifatli fotosuratlar va videolar (bir nechta fayl qo'shish mumkin) <span class="req">*</span></label>
+              <div class="upload-zone">
+                <input type="file" id="rep-media" accept="image/*,video/*" multiple class="file-input-visible">
+                <p class="hint">Bir nechta yuqori sifatli fotosurat (JPG, PNG, WEBP) va video (MP4, MOV, WEBM) tanlang. Har bir fayl 50 MB gacha. Tanlangan fayllar ro'yxatiga qo'shimcha fayllar ham qo'shishingiz mumkin.</p>
+                <div id="rep-media-preview" class="media-preview-grid" aria-live="polite"></div>
+              </div>
+            </div>
+
+            <!-- Location Picker Map -->
+            <div class="field">
+              <div class="label-row">
+                <label>Xaritadan muammo joylashuvini belgilang <span class="req">*</span></label>
+                <button type="button" class="btn btn-outline btn-sm" id="locate-me-btn">Joriy joylashuvni aniqlash</button>
+              </div>
+              <div id="picker-map" class="picker-map-canvas"></div>
+              <div class="coords-bar">
+                <span>Tanlangan koordinatalar: <strong id="rep-coords-text">41.29950, 69.24010</strong></span>
+                <input type="hidden" id="rep-lat" name="latitude" value="41.2995">
+                <input type="hidden" id="rep-lng" name="longitude" value="69.2401">
+              </div>
+            </div>
+
+            <!-- MANDATORY TERMS & CONDITIONS (EXACT REQUIREMENT) -->
+            <div class="terms-consent-box" id="report-terms-box">
+              <div class="checkbox-row">
+                <input type="checkbox" id="rep-terms-checkbox" name="termsAccepted" aria-describedby="rep-terms-warning">
+                <label for="rep-terms-checkbox">
+                  Men taqdim etayotgan ma'lumotlarim va fotosuratlarim haqiqatga mos ekanligini tasdiqlayman. Soxta ma'lumotlar, tahrirlangan yoki chalg'ituvchi fotosuratlarni yubormaslik majburiyatini olaman. Shuningdek, platformaning foydalanish shartlari va maxfiylik siyosatiga roziman.
+                </label>
+              </div>
+              <p class="terms-modal-trigger-row">
+                <button type="button" class="link-button" id="open-terms-from-report">
+                  Foydalanish shartlari va maxfiylik siyosati
+                </button>
+              </p>
+              <p id="rep-terms-warning" class="terms-warning" role="alert">
+                Davom etish uchun foydalanish shartlariga rozilik bildirishingiz kerak.
+              </p>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" id="rep-submit-btn" class="btn btn-primary btn-lg" disabled>
+                Muammoni yuborish
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <aside class="form-side-info">
+          <div class="info-card">
+            <h3>Muhim eslatma</h3>
+            <ul>
+              <li>Faqat jamoat hududlariga oid muammolar (yo'l, yoritish, chiqindi, suv, bog', bekatlar) hal qilinadi.</li>
+              <li>Bir muammo bo'yicha bir nechta fotosurat va video yuklash tezroq hal etilishiga yordam beradi.</li>
+              <li>Yolg'on xabar yoki tahrirlangan rasm yuborgan fuqarolarga telefon raqami orqali <strong>500 000 so'm jarima</strong> qo'llaniladi.</li>
+              <li>Mahalla hokimi ishni yakunlagach, sizning tasdig'ingiz so'raladi.</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== 4. BIZ HAQIMIZDA ==================== -->
+    <section id="view-biz-haqimizda" class="page-view section container" hidden aria-labelledby="about-heading">
+      <div class="about-card">
+        <h1 id="about-heading">Toshkent360 platformasi haqida</h1>
+        <p class="lead">
+          <strong>Toshkent360</strong> — aholi va mahalla hokimliklari o'rtasida tezkor, shaffof va javobgarlikka asoslangan hamkorlikni yo'lga qo'yuvchi rasmiy raqamli tizim.
+        </p>
+        <div class="about-grid">
+          <article class="info-card">
+            <h3>Platformaning maqsadi</h3>
+            <p>Har bir mahalladagi kommunal va jamoat muammolarini o'z vaqtida aniqlash, mahalla hokimlarining joyida ishlashini ta'minlash va bajarilgan ishlar sifatini bevosita aholi nazorati orqali baholash.</p>
+          </article>
+          <article class="info-card">
+            <h3>Ikki tomonlama tasdiq</h3>
+            <p>Muammo faqat hokim tomonidan "Hal qilindi" deb belgilangani bilan yopilmaydi. Murojaat yuborgan fuqaro yoki mahalla aholisi bajarilgan ishni tasdiqlaganidan keyingina muammo hal etilgan hisoblanadi.</p>
+          </article>
+          <article class="info-card">
+            <h3>Javobgarlik va shaffoflik</h3>
+            <p>Davlat resurslaridan unumli foydalanish maqsadida yolg'on xabarlar taqiqlanadi. Barcha murojaatlar shaffof tarzda kuzatiladi va foydalanuvchi SMS orqali tasdiqlangan telefon raqami bilan javobgarlikni oladi.</p>
+          </article>
+          <article class="info-card">
+            <h3>Android mobil ilova</h3>
+            <p>Ushbu veb-portal bilan bir vaqtda mahalla aholisi va hokimlar uchun maxsus Android mobil ilovasi ham ishlab chiqilgan bo'lib, barcha ma'lumotlar yagona serverda sinxronlashadi.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. KIRISH SAHIFASI (AHOLI / HOKIM) ==================== -->
+    <section id="view-kirish" class="page-view section container" hidden aria-labelledby="login-heading">
+      <div class="login-shell">
+        <div class="login-header">
+          <h1 id="login-heading">Tizimga kirish</h1>
+          <p>O'zingizga tegishli foydalanuvchi turini tanlang</p>
+        </div>
+
+        <div class="role-switcher" role="tablist" aria-label="Foydalanuvchi turi">
+          <button type="button" role="tab" id="tab-aholi" class="role-tab active" aria-selected="true">
+            <strong>Aholi (Fuqaro)</strong>
+            <span>Muammo yuborish va bajarilgan ishni tasdiqlash</span>
+          </button>
+          <button type="button" role="tab" id="tab-hokim" class="role-tab" aria-selected="false">
+            <strong>Hokim (Mahalla / Tuman)</strong>
+            <span>Faqat ro'yxatga kiritilgan hokimlar uchun</span>
+          </button>
+        </div>
+
+        <!-- AHOLI LOGIN FORM -->
+        <form id="aholi-login-form" class="login-card" novalidate>
+          <h2>Aholi sifatida kirish</h2>
+          <p class="hint">Telefon raqamingiz, SMS tasdiqlash kodi, elektron pochta va yashash mahallangizni kiriting.</p>
+
+          <div class="two-col">
+            <div class="field">
+              <label for="aholi-name">Ism va familiya <span class="req">*</span></label>
+              <input type="text" id="aholi-name" name="fullName" autocomplete="name" required placeholder="Masalan: Karimov Sardor">
+            </div>
+            <div class="field">
+              <label for="aholi-email">Elektron pochta <span class="req">*</span></label>
+              <input type="email" id="aholi-email" name="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" required placeholder="ismingiz@mail.uz">
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="field">
+              <label for="aholi-tuman">Yashayotgan tumaningiz <span class="req">*</span></label>
+              <select id="aholi-tuman" name="tuman" required></select>
+            </div>
+            <div class="field">
+              <label for="aholi-mahalla">Yashayotgan mahallangiz <span class="req">*</span></label>
+              <select id="aholi-mahalla" name="mahalla" required></select>
+            </div>
+          </div>
+
+          <div class="phone-otp-row">
+            <div class="field">
+              <label for="aholi-phone">Telefon raqami <span class="req">*</span></label>
+              <div class="input-with-btn">
+                <input type="tel" id="aholi-phone" name="phone" autocomplete="tel" inputmode="tel" required placeholder="+998 90 123 45 67">
+                <button type="button" class="btn btn-secondary" id="aholi-send-otp-btn">SMS kod yuborish</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="aholi-otp">SMS tasdiqlash kodi <span class="req">*</span></label>
+              <input type="text" id="aholi-otp" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="6 xonali kod">
+            </div>
+          </div>
+
+          <div id="aholi-otp-demo-banner" class="demo-otp-box" hidden></div>
+
+          <div class="terms-consent-box">
+            <div class="checkbox-row">
+              <input type="checkbox" id="aholi-terms-checkbox" name="termsAccepted" aria-describedby="aholi-terms-warning">
+              <label for="aholi-terms-checkbox">
+                Men taqdim etayotgan ma'lumotlarim va fotosuratlarim haqiqatga mos ekanligini tasdiqlayman. Soxta ma'lumotlar, tahrirlangan yoki chalg'ituvchi fotosuratlarni yubormaslik majburiyatini olaman. Shuningdek, platformaning foydalanish shartlari va maxfiylik siyosatiga roziman.
+              </label>
+            </div>
+            <p class="terms-modal-trigger-row">
+              <button type="button" class="link-button" id="open-terms-from-login">
+                Foydalanish shartlari va maxfiylik siyosati
+              </button>
+            </p>
+            <p id="aholi-terms-warning" class="terms-warning">
+              Davom etish uchun foydalanish shartlariga rozilik bildirishingiz kerak.
+            </p>
+          </div>
+
+          <div id="aholi-login-error" class="form-error" role="alert" hidden></div>
+
+          <button type="submit" id="aholi-login-submit" class="btn btn-primary btn-lg btn-block" disabled>
+            Aholi sifatida kirish
+          </button>
+        </form>
+
+        <!-- HOKIM LOGIN FORM (NO SIGNUP ALLOWED) -->
+        <form id="hokim-login-form" class="login-card" hidden novalidate>
+          <h2>Hokim sifatida kirish</h2>
+          <div class="notice-box notice-info">
+            Hokimlar mustaqil ro'yxatdan o'ta olmaydi. Faqat Bosh nazoratchi tomonidan tizimga kiritilgan hokimlar kirishi mumkin.
+          </div>
+
+          <div class="field">
+            <label for="hokim-email">Hokim elektron pochtasi <span class="req">*</span></label>
+            <input type="email" id="hokim-email" name="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required placeholder="hokim@shaharnazorati.uz">
+          </div>
+
+          <div class="field">
+            <label for="hokim-password">Parol <span class="req">*</span></label>
+            <div class="input-with-btn">
+              <input type="password" id="hokim-password" name="password" autocomplete="current-password" required placeholder="Parolni kiriting">
+              <button type="button" class="btn btn-outline btn-sm" id="toggle-hokim-pw" aria-pressed="false">Ko'rsatish</button>
+            </div>
+          </div>
+
+          <div id="hokim-phone-group">
+            <div class="phone-otp-row">
+              <div class="field">
+                <label for="hokim-phone">Biriktirilgan telefon raqami <span class="req">*</span></label>
+                <div class="input-with-btn">
+                  <input type="tel" id="hokim-phone" name="phone" autocomplete="tel" placeholder="+998 90 222 33 44">
+                  <button type="button" class="btn btn-secondary" id="hokim-send-otp-btn">SMS kod yuborish</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="hokim-otp">SMS tasdiqlash kodi <span class="req">*</span></label>
+                <input type="text" id="hokim-otp" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 xonali kod">
+              </div>
+            </div>
+            <div id="hokim-otp-demo-banner" class="demo-otp-box" hidden></div>
+          </div>
+
+          <div id="hokim-auto-banner" class="notice-box notice-success" hidden>
+            Pochta aniqlandi. Parol to'g'ri bo'lsa, telefon raqamisiz avtomatik kiriladi.
+          </div>
+
+          <div id="hokim-login-error" class="form-error" role="alert" hidden></div>
+
+          <button type="submit" id="hokim-login-submit" class="btn btn-primary btn-lg btn-block">
+            Hokim kabinetiga kirish
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== 6. HOKIM KABINETI ==================== -->
+    <section id="view-hokim-kabineti" class="page-view section container" hidden aria-labelledby="hokim-dash-heading">
+      <div class="section-header-row">
+        <div>
+          <h1 id="hokim-dash-heading">Hokim boshqaruv kabineti</h1>
+          <p id="hokim-dash-subtitle">Mahallangizdagi murojaatlar, aholi telefon raqamlari va ijro holati</p>
+        </div>
+      </div>
+      <div id="hokim-reports-list" class="reports-grid"></div>
+    </section>
+
+    <!-- ==================== 7. TUMAN HOKIMI NAZORATI ==================== -->
+    <section id="view-tuman-nazorati" class="page-view section container" hidden aria-labelledby="tuman-dash-heading">
+      <div class="section-header">
+        <h1 id="tuman-dash-heading">Tuman hokimi nazorat paneli</h1>
+        <p>Mahalla hokimlarining ish faoliyati, aholi tomonidan tasdiqlangan natijalar va qayta yuborilgan murojaatlar tahlili</p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="gov-table">
+          <thead>
+            <tr>
+              <th>Mahalla hokimi</th>
+              <th>Tuman / Mahalla</th>
+              <th>Telefon</th>
+              <th>Jami</th>
+              <th>Tasdiqlangan</th>
+              <th>Jarayonda / Kutilmoqda</th>
+              <th>Aholi rad etgan</th>
+              <th>Samaradorlik</th>
+            </tr>
+          </thead>
+          <tbody id="tuman-monitoring-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="section-subheader">
+        <h2>Nazorat talab qiladigan murojaatlar</h2>
+      </div>
+      <div id="tuman-reports-list" class="reports-grid"></div>
+    </section>
+
+    <!-- ==================== 8. BOSH NAZORATCHI: HOKIM QO'SHISH ==================== -->
+    <section id="view-admin-panel" class="page-view section container" hidden aria-labelledby="admin-heading">
+      <div class="admin-grid">
+        <div class="login-card">
+          <h1 id="admin-heading">Yangi hokim qo'shish</h1>
+          <p class="hint">Faqat Bosh nazoratchi (notmeme1704@gmail.com) yangi Mahalla hokimi yoki Tuman hokimini qo'shishi mumkin.</p>
+
+          <form id="add-hokim-form" novalidate>
+            <div class="field">
+              <label for="new-hokim-role">Lavozimi <span class="req">*</span></label>
+              <select id="new-hokim-role" name="role" required>
+                <option value="mahalla_hokimi">Mahalla hokimi</option>
+                <option value="tuman_hokimi">Tuman hokimi</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="new-hokim-name">F.I.Sh. <span class="req">*</span></label>
+              <input type="text" id="new-hokim-name" name="fullName" required placeholder="Masalan: Rahimov Jamshid">
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="new-hokim-email">Elektron pochta <span class="req">*</span></label>
+                <input type="email" id="new-hokim-email" name="email" required placeholder="mahalla@shaharnazorati.uz">
+              </div>
+              <div class="field">
+                <label for="new-hokim-phone">Telefon raqami <span class="req">*</span></label>
+                <input type="tel" id="new-hokim-phone" name="phone" required placeholder="+998 90 000 00 00">
+              </div>
+            </div>
+            <div class="field">
+              <label for="new-hokim-password">Parol <span class="req">*</span></label>
+              <input type="password" id="new-hokim-password" name="password" minlength="6" required placeholder="Kamida 6 ta belgi">
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="new-hokim-tuman">Tuman <span class="req">*</span></label>
+                <select id="new-hokim-tuman" name="tuman" required></select>
+              </div>
+              <div class="field" id="new-hokim-mahalla-wrap">
+                <label for="new-hokim-mahalla">Mahalla <span class="req">*</span></label>
+                <select id="new-hokim-mahalla" name="mahalla"></select>
+              </div>
+            </div>
+            <div id="add-hokim-msg" class="form-error" hidden></div>
+            <button type="submit" class="btn btn-primary btn-block">Hokimni tizimga qo'shish</button>
+          </form>
+        </div>
+
+        <div class="login-card">
+          <h2>Ro'yxatdagi hokimlar</h2>
+          <div id="admin-hokims-list" class="hokims-list"></div>
+        </div>
+      </div>
+    </section>
+    <!-- Aholi FAB (Floating Action Button) — submit new problem -->
+    <button type="button" id="aholi-fab" class="fab" hidden aria-label="Yangi muammo yuborish" title="Yangi muammo yuborish">
+      <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
+    </button>
+  </main>
+
+  <!-- Official Footer -->
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <strong>Toshkent360</strong>
+        <p>"Har bir muammo e'tiborda."</p>
+        <p class="footer-sub">Toshkent shahri mahallalari jamoat muammolarini hal qilish va jamoatchilik nazorati portali.</p>
+      </div>
+      <div>
+        <h4>Tezkor havolalar</h4>
+        <ul>
+          <li><a href="#bosh-sahifa" data-nav="bosh-sahifa">Bosh sahifa</a></li>
+          <li><a href="#muammolar" data-nav="muammolar">Muammolar</a></li>
+          <li><a href="#muammo-yuborish" data-nav="muammo-yuborish">Muammo yuborish</a></li>
+          <li><a href="#biz-haqimizda" data-nav="biz-haqimizda">Biz haqimizda</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Huquqiy hujjatlar</h4>
+        <button type="button" class="link-button footer-link" id="open-terms-from-footer">
+          Foydalanish shartlari va maxfiylik siyosati
+        </button>
+        <p class="footer-sub">Rasmiy jamoatchilik nazorati portali.</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== NATIVE DIALOGS (modern-web-guidance) ==================== -->
+  <!-- 1. Terms & Conditions Modal -->
+  <dialog id="terms-dialog" closedby="any" aria-labelledby="terms-dialog-title">
+    <div class="dialog-header">
+      <h1 id="terms-dialog-title">Foydalanish shartlari va maxfiylik siyosati</h1>
+      <button type="button" class="dialog-close" data-close-dialog="terms-dialog" aria-label="Yopish">&times;</button>
+    </div>
+    <div class="dialog-body terms-document">
+      <section>
+        <h2>1. Umumiy qoidalar va jamoat muammolari</h2>
+        <p><strong>Toshkent360</strong> platformasi faqat mahalla va shahar miqyosidagi <strong>jamoat muammolarini</strong> (yo'llar, ko'cha chiroqlari, chiqindi maydonchalari, ichimlik suvi quvurlari, jamoat bog'lari va bekatlar) bartaraf etish uchun xizmat qiladi. Shaxsiy mulk yoki xususiy nizolarga oid arizalar qabul qilinmaydi.</p>
+      </section>
+      <section>
+        <h2>2. Yolg'on ma'lumot uchun 500 000 so'm jarima</h2>
+        <p>Foydalanuvchi tomonidan taqdim etiladigan barcha ma'lumotlar, matnlar, geolokatsiya, fotosurat va videolar haqiqatga to'liq mos bo'lishi shart. Agar fuqaro ataylab yolg'on xabar bersa, tahrirlangan yoki chalg'ituvchi fotosurat/video yuborsa, SMS orqali tasdiqlangan telefon raqami hamda shaxsiy ma'lumotlari asosida qonunchilikka muvofiq <strong>500 000 so'm miqdorida jarima</strong> qo'llaniladi.</p>
+      </section>
+      <section>
+        <h2>3. Tekshirish va aholi tasdig'i tartibi</h2>
+        <p>Yuborilgan murojaat tegishli mahalla hokimi tomonidan ko'rib chiqiladi. Muammo hal etilgandan so'ng, murojaatchi yoki shu mahalla aholisi bajarilgan ishning haqiqatan ham sifatli bajarilganini tasdiqlaydi.</p>
+      </section>
+      <section>
+        <h2>4. Maxfiylik siyosati va ma'lumotlar bazasida qayd etish</h2>
+        <p>Foydalanuvchining telefon raqami va elektron pochtasi ommaviy sahifalarda sir saqlanadi va faqat vakolatli mahalla/tuman hokimlariga murojaatni hal etish hamda bog'lanish uchun ko'rinadi. Foydalanish shartlariga rozilik berilgan sana va vaqt ma'lumotlar bazasida majburiy tarzda saqlanadi.</p>
+      </section>
+    </div>
+    <div class="dialog-footer">
+      <form method="dialog">
+        <button class="btn btn-primary" value="ok" autofocus>Tushundim va yopish</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- 2. Report Details & Action Modal -->
+  <dialog id="report-dialog" closedby="any" aria-labelledby="report-dialog-title">
+    <div class="dialog-header">
+      <h1 id="report-dialog-title">Murojaat tafsilotlari</h1>
+      <button type="button" class="dialog-close" data-close-dialog="report-dialog" aria-label="Yopish">&times;</button>
+    </div>
+    <div id="report-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

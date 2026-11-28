@@ -1,0 +1,10 @@
+{
+  "name": "Toshkent360",
+  "short_name": "Toshkent360",
+  "description": "Har bir muammo e'tiborda. Mahalla jamoat muammolarini hal qilish va nazorat qilish portali.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0c2340",
+  "lang": "uz"
+}
