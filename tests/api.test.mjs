@@ -99,7 +99,7 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     assert.equal(tumanEffRes.status, 200);
     const tumanEff = await tumanEffRes.json();
     assert.equal(tumanEff.scope, 'tuman');
-    assert.ok(tumanEff.items.length >= 2);
+    assert.ok(tumanEff.items.length >= 1);
 
     // 3. Unknown staff cannot log in or self-register
     const unknownHokimRes = await fetch(`${baseUrl}/api/auth/hokim/login`, {

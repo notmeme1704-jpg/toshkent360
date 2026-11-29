@@ -1077,7 +1077,7 @@ export function createApp({
       const s = statsStmt.get(h.tuman, h.mahalla) || {};
       const total = s.total || 0;
       const verified = s.verifiedResolved || 0;
-      const rate = total > 0 ? Math.round((verified / total) * 100) : 100;
+      const rate = total > 0 ? Math.round((verified / total) * 100) : 0;
       return {
         id: h.id,
         fullName: h.full_name,
@@ -1126,7 +1126,7 @@ export function createApp({
 
       const total = s.total || 0;
       const resolved = s.resolved || 0;
-      const effectiveness = total > 0 ? Math.round((resolved / total) * 100) : 100;
+      const effectiveness = total > 0 ? Math.round((resolved / total) * 100) : 0;
 
       const categories = db
         .prepare(
@@ -1209,7 +1209,7 @@ export function createApp({
         inProgress: r.inProgress || 0,
         pending: r.pending || 0,
         rejected: r.rejected || 0,
-        effectiveness: total > 0 ? Math.round((resolved / total) * 100) : 100,
+        effectiveness: total > 0 ? Math.round((resolved / total) * 100) : 0,
       });
     }
     for (const hm of hokimMahallas) {
@@ -1224,7 +1224,7 @@ export function createApp({
           inProgress: 0,
           pending: 0,
           rejected: 0,
-          effectiveness: 100,
+          effectiveness: 0,
         });
       }
     }
