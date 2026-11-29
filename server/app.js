@@ -941,6 +941,36 @@ export function createApp({
     });
   });
 
+  // ---------- REPORTS: DELETE (AHOLI OWNER OR SUPER ADMIN) ----------
+  app.delete('/api/reports/:id', requireAuth, (req, res) => {
+    const reportId = Number(req.params.id);
+    const report = db.prepare('SELECT * FROM reports WHERE id = ?').get(reportId);
+    if (!report) {
+      return res.status(404).json({ error: "Murojaat topilmadi." });
+    }
+
+    const isOwnerAholi = req.user.role === 'aholi' && report.reporter_id === req.user.id;
+    const isSuperAdmin = Boolean(req.user.is_super_admin);
+    if (!isOwnerAholi && !isSuperAdmin) {
+      return res.status(403).json({
+        error: "Siz faqat o'zingiz yuborgan muammoni o'chirishingiz mumkin.",
+      });
+    }
+
+    const mediaRows = db.prepare('SELECT file_path FROM report_media WHERE report_id = ?').all(reportId);
+    for (const m of mediaRows) {
+      const fullPath = path.join(uploadsDir, m.file_path);
+      try {
+        if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+
+    db.prepare('DELETE FROM reports WHERE id = ?').run(reportId);
+    return res.json({ ok: true, deletedId: reportId, message: "Murojaat o'chirildi." });
+  });
+
   // ---------- AHOLI VERIFICATION OF RESOLVED REPORT ----------
   app.post('/api/reports/:id/resident-verify', requireAuth, (req, res) => {
     upload.array('verifyMedia', 5)(req, res, (err) => {
@@ -1049,6 +1079,36 @@ export function createApp({
 
       return res.json({ ok: true, report: serializeReport(updated, req.user) });
     });
+  });
+
+  // ---------- REPORTS: DELETE (AHOLI OWNER OR SUPER ADMIN) ----------
+  app.delete('/api/reports/:id', requireAuth, (req, res) => {
+    const reportId = Number(req.params.id);
+    const report = db.prepare('SELECT * FROM reports WHERE id = ?').get(reportId);
+    if (!report) {
+      return res.status(404).json({ error: "Murojaat topilmadi." });
+    }
+
+    const isOwnerAholi = req.user.role === 'aholi' && report.reporter_id === req.user.id;
+    const isSuperAdmin = Boolean(req.user.is_super_admin);
+    if (!isOwnerAholi && !isSuperAdmin) {
+      return res.status(403).json({
+        error: "Siz faqat o'zingiz yuborgan muammoni o'chirishingiz mumkin.",
+      });
+    }
+
+    const mediaRows = db.prepare('SELECT file_path FROM report_media WHERE report_id = ?').all(reportId);
+    for (const m of mediaRows) {
+      const fullPath = path.join(uploadsDir, m.file_path);
+      try {
+        if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+
+    db.prepare('DELETE FROM reports WHERE id = ?').run(reportId);
+    return res.json({ ok: true, deletedId: reportId, message: "Murojaat o'chirildi." });
   });
 
   // ---------- TUMAN HOKIMI MONITORING OF MAHALLA HOKIMS ----------

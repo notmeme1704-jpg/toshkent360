@@ -415,6 +415,10 @@ function renderReportCards(containerId, reports) {
         state.user?.role === 'aholi' &&
         (r.reporterId === state.user.id || state.user.mahalla === r.mahalla);
 
+      const canDelete =
+        state.user &&
+        (state.user.isSuperAdmin || (state.user.role === 'aholi' && r.reporterId === state.user.id));
+
       return `
         <article class="report-card">
           ${mediaHtml}
@@ -437,9 +441,16 @@ function renderReportCards(containerId, reports) {
             }
             <div class="report-card-footer">
               <small class="hint">${formatDate(r.createdAt)}</small>
-              <button type="button" class="btn btn-primary btn-sm" data-detail-id="${r.id}">
-                Batafsil va amallar
-              </button>
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+                ${
+                  canDelete
+                    ? `<button type="button" class="btn btn-danger btn-sm" data-delete-id="${r.id}">O'chirish</button>`
+                    : ''
+                }
+                <button type="button" class="btn btn-primary btn-sm" data-detail-id="${r.id}">
+                  Batafsil va amallar
+                </button>
+              </div>
             </div>
           </div>
         </article>
@@ -450,6 +461,23 @@ function renderReportCards(containerId, reports) {
   el.querySelectorAll('[data-detail-id]').forEach((btn) => {
     btn.addEventListener('click', () => openReportDialog(Number(btn.dataset.detailId)));
   });
+
+  el.querySelectorAll('[data-delete-id]').forEach((btn) => {
+    btn.addEventListener('click', () => deleteReportById(Number(btn.dataset.deleteId)));
+  });
+}
+
+async function deleteReportById(reportId) {
+  if (!confirm("Haqiqatan ham ushbu murojaatni o'chirmoqchimisiz?")) return false;
+  try {
+    await apiFetch(`/api/reports/${reportId}`, { method: 'DELETE' });
+    showGlobalAlert("Murojaat muvaffaqiyatli o'chirildi.", 'success');
+    await refreshAfterAction();
+    return true;
+  } catch (err) {
+    alert(err.message);
+    return false;
+  }
 }
 
 // ---------- REPORT DETAIL DIALOG (MEDIA + HOKIM ACTIONS + AHOLI VERIFICATION) ----------
@@ -575,7 +603,19 @@ async function openReportDialog(reportId) {
     ${residentPanelHtml}
     ${hokimPanelHtml}
     ${tumanPanelHtml}
+    ${
+      state.user && (state.user.isSuperAdmin || (state.user.role === 'aholi' && r.reporterId === state.user.id))
+        ? `<div class="action-panel" style="border-color:#fecaca;background:#fef2f2">
+             <button type="button" class="btn btn-danger btn-sm" id="dialog-delete-report-btn">Muammoni o'chirish</button>
+           </div>`
+        : ''
+    }
   `;
+
+  document.getElementById('dialog-delete-report-btn')?.addEventListener('click', async () => {
+    const ok = await deleteReportById(r.id);
+    if (ok) dialog.close();
+  });
 
   bodyEl.querySelectorAll('[data-hokim-act]').forEach((btn) => {
     btn.addEventListener('click', async () => {

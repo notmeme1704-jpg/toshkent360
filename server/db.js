@@ -261,41 +261,68 @@ export function createDatabase(dbPath) {
 }
 
 function seedInitialData(db) {
-  const existingAdmin = db
-    .prepare("SELECT id FROM users WHERE email = 'notmeme1704@gmail.com'")
-    .get();
-
   const now = new Date().toISOString();
 
-  if (!existingAdmin) {
-    // ============================================================
-    // OFFICIAL LOGIN ACCOUNTS (no SMS needed — email + password)
-    // ============================================================
+  // Remove legacy demo/test reports if upgrading an existing database (e.g. Render)
+  db.prepare(
+    `DELETE FROM reports
+     WHERE tracking_code IN ('SN-2026-0001', 'SN-2026-0002', 'SN-2026-0003', 'SN-2026-0004', 'SN-2026-0005')
+        OR LOWER(TRIM(title)) = 'men yomonman'`
+  ).run();
 
-    // 1. Bosh Nazoratchi — Toshkent Shahar Hokimligi
-    //    Email: notmeme1704@gmail.com   Parol: Toshkent2026!
-    const adminRes = db
-      .prepare(
-        `INSERT INTO users (role, full_name, phone, email, password_hash, tuman, mahalla, is_super_admin, terms_accepted, terms_accepted_at, created_at)
-         VALUES ('super_admin', 'Toshkent Shahar Hokimligi Raqamli Nazorat Markazi', NULL, 'notmeme1704@gmail.com', ?, 'Barcha tumanlar', 'Shahar hokimligi', 1, 1, ?, ?)`
-      )
-      .run(hashPassword('Toshkent2026!'), now, now);
-    const adminId = Number(adminRes.lastInsertRowid);
-
-    // 2. Tuman Hokimi Mas'ul Xodimi — Chilonzor tumani
-    //    Email: chilonzor.nazorat@toshkent360.uz   Parol: Chilonzor2026!
-    const tumanHokimRes = db
+  // Always ensure the 3 official login accounts exist (no SMS needed — email + password)
+  const ensureAccount = ({ role, fullName, email, password, tuman, mahalla, isSuperAdmin, createdBy = null }) => {
+    const existing = db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(email.toLowerCase());
+    const pwHash = hashPassword(password);
+    if (existing) {
+      db.prepare(
+        `UPDATE users
+         SET role = ?, full_name = ?, password_hash = ?, tuman = ?, mahalla = ?, is_super_admin = ?
+         WHERE id = ?`
+      ).run(role, fullName, pwHash, tuman, mahalla, isSuperAdmin ? 1 : 0, existing.id);
+      return Number(existing.id);
+    }
+    const res = db
       .prepare(
         `INSERT INTO users (role, full_name, phone, email, password_hash, tuman, mahalla, is_super_admin, terms_accepted, terms_accepted_at, created_by, created_at)
-         VALUES ('tuman_hokimi', 'Rahimov Sherzod Baxtiyorovich', NULL, 'chilonzor.nazorat@toshkent360.uz', ?, 'Chilonzor tumani', 'Tuman hokimligi', 0, 1, ?, ?, ?)`
+         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 1, ?, ?, ?)`
       )
-      .run(hashPassword('Chilonzor2026!'), now, adminId, now);
+      .run(role, fullName, email, pwHash, tuman, mahalla, isSuperAdmin ? 1 : 0, now, createdBy, now);
+    return Number(res.lastInsertRowid);
+  };
 
-    // 3. Mahalla Fuqarolar Yig'ini Raisi — Chilonzor-1 MFY
-    //    Email: chilonzor1.mfy@toshkent360.uz   Parol: Mahalla2026!
-    db.prepare(
-      `INSERT INTO users (role, full_name, phone, email, password_hash, tuman, mahalla, is_super_admin, terms_accepted, terms_accepted_at, created_by, created_at)
-       VALUES ('mahalla_hokimi', 'Tursunov Dilshod Bahodirovich', NULL, 'chilonzor1.mfy@toshkent360.uz', ?, 'Chilonzor tumani', 'Chilonzor-1 MFY', 0, 1, ?, ?, ?)`
-    ).run(hashPassword('Mahalla2026!'), now, adminId, now);
-  }
+  // 1. Bosh Nazoratchi — Toshkent Shahar Hokimligi
+  const adminId = ensureAccount({
+    role: 'super_admin',
+    fullName: 'Toshkent Shahar Hokimligi Raqamli Nazorat Markazi',
+    email: 'notmeme1704@gmail.com',
+    password: 'Toshkent2026!',
+    tuman: 'Barcha tumanlar',
+    mahalla: 'Shahar hokimligi',
+    isSuperAdmin: true,
+  });
+
+  // 2. Tuman Hokimligi Mas'ul Vakili — Chilonzor tumani
+  ensureAccount({
+    role: 'tuman_hokimi',
+    fullName: 'Rahimov Sherzod Baxtiyorovich',
+    email: 'chilonzor.nazorat@toshkent360.uz',
+    password: 'Chilonzor2026!',
+    tuman: 'Chilonzor tumani',
+    mahalla: 'Tuman hokimligi',
+    isSuperAdmin: false,
+    createdBy: adminId,
+  });
+
+  // 3. MFY Fuqarolar Yig'ini Raisi — Chilonzor-1 MFY
+  ensureAccount({
+    role: 'mahalla_hokimi',
+    fullName: 'Tursunov Dilshod Bahodirovich',
+    email: 'chilonzor1.mfy@toshkent360.uz',
+    password: 'Mahalla2026!',
+    tuman: 'Chilonzor tumani',
+    mahalla: 'Chilonzor-1 MFY',
+    isSuperAdmin: false,
+    createdBy: adminId,
+  });
 }

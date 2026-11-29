@@ -354,6 +354,19 @@ test('Toshkent360 end-to-end API, auth, T&C, multi-media, verification, and moni
     assert.equal(mahAutoRes.status, 200);
     const mahAutoData = await mahAutoRes.json();
     assert.equal(mahAutoData.user.role, 'mahalla_hokimi');
+
+    // 14. Owner aholi can delete their own report, other non-admin users cannot
+    const forbiddenDelRes = await fetch(`${baseUrl}/api/reports/${createdRep.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${hokimToken}` },
+    });
+    assert.equal(forbiddenDelRes.status, 403);
+
+    const ownerDelRes = await fetch(`${baseUrl}/api/reports/${createdRep.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${aholiToken}` },
+    });
+    assert.equal(ownerDelRes.status, 200);
   } finally {
     server.close();
     db.close();
